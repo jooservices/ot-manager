@@ -13,7 +13,12 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/jooservices/ot-manager/internal/update"
 )
+
+// Repository is where the releases of the application are published.
+const Repository = "jooservices/ot-manager"
 
 // Env is everything Main needs from the outside, so it can be tested without touching the system.
 type Env struct {
@@ -22,6 +27,8 @@ type Env struct {
 	Stdout  io.Writer
 	Stderr  io.Writer
 	GOOS    string
+	GOARCH  string
+	Exe     func() (string, error) // the path of the running program
 	Getenv  func(string) string
 	Home    func() (string, error)
 	Version string
@@ -58,8 +65,10 @@ func Main(env Env) int {
 		_, _ = fmt.Fprintln(env.Stdout, env.Version)
 		return exitOK
 	}
+	exe, _ := env.Exe() // when unknown, an update reports that it cannot replace the program
 	o := Options{Port: *port, NoBrowser: *noBrowser, Version: env.Version, Web: env.Web, Out: env.Stdout,
-		Open: func(url string) error { return OpenBrowser(env.GOOS, url, env.Start) }}
+		Open:    func(url string) error { return OpenBrowser(env.GOOS, url, env.Start) },
+		Updates: update.Checker{Repo: Repository}, Exe: exe, GOOS: env.GOOS, GOARCH: env.GOARCH, Start: env.Start}
 	return execute(env, o, *dir, *check)
 }
 

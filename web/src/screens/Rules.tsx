@@ -9,7 +9,7 @@ import type { Settings } from "../types";
 
 /** The statutory defaults (Labour Code 2019): caps 4h, 12h, 12h a day, 40h a month, 200h a year. */
 export const DEFAULT_RULES: Settings = {
-  dayCapHours: { ordinary: 4, rest: 12, holiday: 12 },
+  dayCapHours: { ordinary: 4.75, rest: 12, holiday: 12 },
   monthCapHours: 40,
   yearCapHours: 200,
   standardHours: 200,
@@ -84,7 +84,7 @@ export function Rules({ onDirty }: { onDirty: (dirty: boolean) => void }) {
       <section className="card">
         <h3 className="ctitle">Giờ OT tối đa</h3>
         <div className="fgrid">
-          <Field label="Mỗi ngày, ngày thường (giờ)" value={draft.dayCapHours.ordinary} step={0.5} min={0.5} hint="Mặc định 4" onChange={(n) => setCap("ordinary", n)} />
+          <Field label="Mỗi ngày, ngày thường (giờ)" value={draft.dayCapHours.ordinary} step={0.25} min={0.5} hint="Mặc định 4,75; phòng nào có giới hạn riêng (ví dụ Bảo trì 4) đặt ở Phòng ban" onChange={(n) => setCap("ordinary", n)} />
           <Field label="Mỗi ngày, ngày nghỉ (giờ)" value={draft.dayCapHours.rest} step={0.5} min={0.5} hint="Mặc định 12" onChange={(n) => setCap("rest", n)} />
           <Field label="Mỗi ngày, ngày lễ (giờ)" value={draft.dayCapHours.holiday} step={0.5} min={0.5} hint="Mặc định 12" onChange={(n) => setCap("holiday", n)} />
           <Field label="Mỗi tháng (giờ)" value={draft.monthCapHours} step={1} min={1} hint="Mặc định 40" onChange={(n) => edit((d) => ({ ...d, monthCapHours: n }))} />

@@ -1,4 +1,4 @@
-import type { DetailRow } from "../types";
+import type { DetailRow, SummaryRow } from "../types";
 
 export const TYPE_NAME: Record<string, string> = { ordinary: "Thường", rest: "Nghỉ", holiday: "Lễ" };
 export const BAND_NAME = ["0h–6h", "6h–22h", "22h–24h"];
@@ -33,4 +33,28 @@ export function payLines(rows: DetailRow[]): PayLine[] {
     lines.set(key, line);
   }
   return [...lines.values()].sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || a.band - b.band || a.coef - b.coef);
+}
+
+/** How much attention a row of the calculation needs: "bad" is wrong figures, "warn" is figures to look at again. */
+export type Flag = "bad" | "warn" | "";
+
+/** A registration whose figures are wrong (nobody matches it, or hours without money) or worth another look. */
+export function detailFlag(r: DetailRow): Flag {
+  if (r.employeeId === 0 || (r.minutes > 0 && r.money === 0)) return "bad";
+  const excess = r.dayExcess > 0 || r.monthExcess > 0 || r.yearExcess > 0;
+  return r.late || r.minutes === 0 || r.extra > 0 || r.note !== "Đủ giờ duyệt" || excess ? "warn" : "";
+}
+
+/** A person whose pay cannot be right (hours but no hourly pay) or who is close to or over a cap. */
+export function summaryFlag(r: SummaryRow, monthCapHours: number): Flag {
+  if (r.minutes > 0 && r.hourly === 0) return "bad";
+  return capShare(r.minutes, monthCapHours) >= NEAR_CAP || r.taxable > 0 ? "warn" : "";
+}
+
+/** What is wrong with a person, in words; empty when nothing is. */
+export function summaryNote(r: SummaryRow, monthCapHours: number): string {
+  if (r.minutes > 0 && r.hourly === 0) return "Chưa có lương nên chưa tính được tiền";
+  if (capShare(r.minutes, monthCapHours) >= 1) return "Đã chạm mốc OT tháng";
+  if (capShare(r.minutes, monthCapHours) >= NEAR_CAP) return "Gần mốc OT tháng";
+  return r.taxable > 0 ? "Có giờ chịu thuế" : "";
 }

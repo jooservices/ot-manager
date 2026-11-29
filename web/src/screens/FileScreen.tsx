@@ -7,12 +7,14 @@ import { api } from "../lib/api";
 import { attendanceVisible, columnTypes } from "../lib/columns";
 import { fileProblems, readSheet } from "../lib/excel";
 import { sha256Hex } from "../lib/hash";
+import { downloadTemplate } from "../lib/templates";
 import { type CellType, cellText, deptKey, fold, serialIso, timestampText } from "../lib/format";
 import { go } from "../lib/route";
 import { type Col, type Filter, showFiltered, uniq } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
 import { DepartmentDialog } from "./Departments";
 import { ImportHistory } from "./ImportHistory";
+import { ImportTally } from "./ImportTally";
 import { RowConflict } from "./RowConflict";
 import { RowDetail } from "./RowDetail";
 import { RowEdit } from "./RowEdit";
@@ -99,9 +101,9 @@ export function FileScreen({ kind }: { kind: FileKind }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [removing, setRemoving] = useState<"selected" | "last" | null>(null);
   const { rows } = data;
-  const [result, setResult] = useState<{ name: string; outcome: ImportResult } | null>(null);
+  const [result, setResult] = useState<{ name: string; outcome: ImportResult; fileRows: number } | null>(null);
   const [same, setSame] = useState<{ name: string; sameAs: string; at: string } | null>(null);
-  const [problems, setProblems] = useState<{ name: string; list: string[] } | null>(null);
+  const [problems, setProblems] = useState<{ name: string; list: string[]; fileRows: number } | null>(null);
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const tableId = kind === "ot" ? "duyet-ot" : "cham-cong";
@@ -206,17 +208,20 @@ export function FileScreen({ kind }: { kind: FileKind }) {
   const take = async (file: File | undefined) => {
     if (!file) return;
     const early = fileProblems(file.name, file.size);
-    if (early.length) return setProblems({ name: file.name, list: early });
+    if (early.length) return setProblems({ name: file.name, list: early, fileRows: 0 });
     let outcome: ImportResult | undefined;
+    let fileRows = 0;
     const error = await app.run("Đang đọc và kiểm tra file…", async () => {
       const bytes = await file.arrayBuffer();
-      outcome = await api.importFile(kind, file.name, await readSheet(bytes), await sha256Hex(bytes));
+      const sheet = await readSheet(bytes);
+      fileRows = Math.max(0, sheet.length - 1); // the heading is not a record
+      outcome = await api.importFile(kind, file.name, sheet, await sha256Hex(bytes));
       await app.reload();
     });
-    if (error || !outcome) return setProblems({ name: file.name, list: [error || "Không đọc được file. File có thể hỏng hoặc không phải Excel."] });
+    if (error || !outcome) return setProblems({ name: file.name, list: [error || "Không đọc được file. File có thể hỏng hoặc không phải Excel."], fileRows });
     if (outcome.sameAs) return setSame({ name: file.name, sameAs: outcome.sameAs, at: outcome.sameAt });
-    if (!outcome.stored) return setProblems({ name: file.name, list: outcome.errors });
-    setResult({ name: file.name, outcome });
+    if (!outcome.stored) return setProblems({ name: file.name, list: outcome.errors, fileRows });
+    setResult({ name: file.name, outcome, fileRows });
   };
   const drop = (e: DragEvent) => {
     e.preventDefault();
@@ -237,6 +242,7 @@ export function FileScreen({ kind }: { kind: FileKind }) {
             <div className="fileicon"><Icon name="file" /></div>
             <div className="fileinfo"><b>{state.name}</b><span>{state.rows} dòng · {header.length} cột</span></div>
             <button className="btn" type="button" onClick={() => picker.current?.click()}><Icon name="upload" />Nhập thêm file</button>
+            <button className="btn" type="button" onClick={() => downloadTemplate(kind, header)}><Icon name="dl" />Tải file mẫu</button>
             <button className="btn" type="button" onClick={() => setHistory(true)}><Icon name="chamcong" />Lịch sử nhập</button>
             <button className="btn danger" type="button" disabled={latest === undefined} onClick={() => setRemoving("last")}><Icon name="del" />Xóa lần nhập vừa rồi</button>
           </div>
@@ -246,6 +252,7 @@ export function FileScreen({ kind }: { kind: FileKind }) {
             <h3>Kéo thả file Excel vào đây</h3>
             <p>Nhận .xls, .xlsx, .xlsm và .xlsb. Hệ thống kiểm tra file trước khi nhập.</p>
             <button className="btn primary" type="button" onClick={() => picker.current?.click()}><Icon name="upload" />Chọn file</button>
+            <button className="btn" type="button" onClick={() => downloadTemplate(kind, header)}><Icon name="dl" />Tải file mẫu</button>
             <button className="btn" type="button" onClick={() => void sample()}><Icon name="data" />Dùng dữ liệu mẫu</button>
           </div>
         )}
@@ -257,19 +264,15 @@ export function FileScreen({ kind }: { kind: FileKind }) {
             id={tableId} exportName={tableId} label={TITLES[kind].title} cols={cols} rows={rows} rowKey={(r) => String((origin.get(r) as Origin).id)} text={(r) => r.map((c) => String(c ?? "")).join(" ")}
             filters={filters} chooser hidden={hidden} pin={3} onRowClick={setViewing} select={{ selected, onChange: (s) => setSelected(s) }}
             rowClass={(r) => [conflictOf.has(r) ? "conflict" : "", (origin.get(r) as Origin).batch === latest?.id ? "fresh" : ""].filter(Boolean).join(" ")}
-            toolbar={
+            onDeleteSelected={() => setRemoving("selected")}
+            toolbar={missing.length > 0 && <button className="btn" type="button" onClick={() => void addMissing()}><Icon name="add" />Thêm tất cả nhân sự chưa có ({missing.length})</button>}
+            legend={(latest !== undefined || conflictOf.size > 0) && (
               <>
-                {selected.size > 0 && <button className="btn danger" type="button" onClick={() => setRemoving("selected")}><Icon name="del" />Xóa đã chọn ({selected.size})</button>}
-                {missing.length > 0 && <button className="btn" type="button" onClick={() => void addMissing()}><Icon name="add" />Thêm tất cả nhân sự chưa có ({missing.length})</button>}
+                {latest !== undefined && <span><i className="new" />Dòng của lần nhập vừa rồi</span>}
+                {conflictOf.size > 0 && <span><i className="diff" />Khác với file đã nhập sau</span>}
               </>
-            }
+            )}
           />
-          {(latest !== undefined || conflictOf.size > 0) && (
-            <div className="legend">
-              {latest !== undefined && <span><i className="new" />Dòng của lần nhập vừa rồi</span>}
-              {conflictOf.size > 0 && <span><i className="diff" />Khác với file đã nhập sau</span>}
-            </div>
-          )}
         </section>
       )}
       {same && (
@@ -280,16 +283,16 @@ export function FileScreen({ kind }: { kind: FileKind }) {
       )}
       {problems && (
         <Notice title="Không thể xử lý file" onClose={() => setProblems(null)}>
-          <p>Tệp: <b>{problems.name}</b></p>
+          <p>Tệp: <b>{problems.name}</b>{problems.fileRows > 0 && <> · {problems.fileRows} dòng dữ liệu, <b>không dòng nào được nhập</b></>}</p>
           <Findings items={problems.list} kind="bad" title="Lỗi" />
           <p className="hint">Sửa file rồi chọn lại. Hệ thống không nhập một phần của file lỗi.</p>
         </Notice>
       )}
       {result && (
         <Notice title="Đã nhập file" onClose={() => setResult(null)}>
-          <p>Tệp: <b>{result.name}</b> · {result.outcome.count} dòng trong file</p>
+          <p>Tệp: <b>{result.name}</b></p>
           <p className="sec ok">File đúng cấu trúc và đã được nhập.</p>
-          <p>{result.outcome.added} dòng mới · {result.outcome.existing} dòng đã có đúng như vậy, bỏ qua · {result.outcome.conflicts} dòng khác dữ liệu đã có.</p>
+          <ImportTally fileRows={result.fileRows} outcome={result.outcome} />
           {result.outcome.conflicts > 0 && <p className="sec warn">Các dòng khác dữ liệu đã có không được nhập. Dòng đang lưu được tô sáng trong bảng để anh so sánh và chọn giữ hay dùng dòng trong file.</p>}
           {result.outcome.created.length > 0 && <p className="sec ok">Đã tạo {result.outcome.created.length} phòng ban mới từ cột Đơn Vị: {result.outcome.created.join(", ")}.</p>}
           <Findings items={result.outcome.warnings} kind="warn" title="Cảnh báo (không chặn)" />

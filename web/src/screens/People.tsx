@@ -138,10 +138,9 @@ export function People({ initial }: { initial: Record<string, string> }) {
       <section className="card">
         <Table
           id="nhan-su" exportName="nhan-su" label="Nhân sự" cols={cols} rows={rows} rowKey={(e) => String(e.id)} text={(e) => `${e.code} ${e.name} ${deptName(e.deptId)}`} filters={filters}
-          pin={3} rowClass={(e) => (e.deptId === 0 ? "orphan" : "")} select={{ selected: deletion.selected, onChange: deletion.setSelected }}
+          pin={3} rowClass={(e) => (e.deptId === 0 ? "orphan" : "")} select={{ selected: deletion.selected, onChange: deletion.setSelected }} onDeleteSelected={() => deletion.ask(chosen)}
           toolbar={(<>
             <button className="btn primary" type="button" onClick={() => setEditing("new")}><Icon name="add" />Thêm nhân sự</button>
-            {chosen.length > 0 && <button className="btn danger" type="button" onClick={() => deletion.ask(chosen)}><Icon name="del" />Xóa đã chọn ({chosen.length})</button>}
             <span className="inline">Số giờ chuẩn / tháng: <b>{standard}</b> <a className="link" href="#quy-tac-ot">Sửa trong Quy tắc OT</a></span>
           </>)}
         />

@@ -40,10 +40,10 @@ type Rules struct {
 	Coef     [dayTypes][coefColumns]float64
 }
 
-// DefaultRules returns the statutory defaults: caps 4h, 12h, 12h a day, 40h a month, 200h a year.
+// DefaultRules returns the statutory defaults: caps 4.75h, 12h, 12h a day, 40h a month, 200h a year.
 func DefaultRules() Rules {
 	return Rules{
-		DayCap:   [dayTypes]int{4 * 60, 12 * 60, 12 * 60},
+		DayCap:   [dayTypes]int{285, 12 * 60, 12 * 60},
 		MonthCap: 40 * 60,
 		YearCap:  200 * 60,
 		Coef: [dayTypes][coefColumns]float64{
@@ -78,6 +78,14 @@ func (r Rules) Validate() error {
 		}
 	}
 	return nil
+}
+
+// dayCap is the daily cap in minutes: on an ordinary day the worker's own (their department's) when it has one.
+func (r Rules) dayCap(t DayType, w Worker) int {
+	if t == Ordinary && w.OrdinaryCap > 0 {
+		return w.OrdinaryCap
+	}
+	return r.DayCap[t]
 }
 
 // coefficient picks the pay coefficient for a band.

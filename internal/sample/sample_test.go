@@ -96,6 +96,10 @@ func TestTheSampleMatchesTheReferenceCalculation(t *testing.T) {
 	st := loaded(t)
 	var ref reference
 	testkit.NoError(t, json.Unmarshal(referenceJSON, &ref))
+	// The reference was made with a 4 hour cap on ordinary days for everybody, so it is checked with that rule.
+	fourHours := rules.Default()
+	fourHours.DayCapHours.Ordinary = 4
+	testkit.NoError(t, rules.New(st).Put(ctx, fourHours))
 	svc := calculation.New(st, rules.New(st))
 	seen := 0
 	for month := 7; month <= 11; month++ {

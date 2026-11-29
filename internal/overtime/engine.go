@@ -12,6 +12,7 @@ type Registration struct {
 	Start    Minute
 	End      Minute
 	Approved bool
+	NoClock  bool // overtime without clocking: the registered hours are paid as they are, whatever the attendance says
 }
 
 // Attendance is the time a worker was present. It is matched to a registration by worker and by the day of its start.
@@ -144,6 +145,9 @@ func paidWindowOf(r Registration, known bool, att map[attKey]Window) (Window, St
 	if !r.Approved {
 		return Window{}, NotApproved
 	}
+	if r.NoClock {
+		return Window{r.Start, r.End}, Paid
+	}
 	p, ok := att[attKey{r.WorkerID, r.Start.Day()}]
 	if !ok {
 		return Window{}, NoAttendance
@@ -168,7 +172,8 @@ func expand(wins []paidWindow) []minuteRef {
 		}
 	}
 	slices.SortStableFunc(out, func(a, b minuteRef) int { return int(a.at - b.at) })
-	return out
+	// An hour registered twice is one hour: only the first registration keeps a minute that others also cover.
+	return slices.CompactFunc(out, func(a, b minuteRef) bool { return a.at == b.at })
 }
 
 func daytimeDays(minutes []minuteRef) map[int64]struct{} {
@@ -191,12 +196,12 @@ type excess struct{ day, month, year bool }
 
 func (e excess) taxable() bool { return e.day || e.month || e.year }
 
-func (c *counters) add(at Minute, t DayType, r Rules) excess {
+func (c *counters) add(at Minute, t DayType, r Rules, w Worker) excess {
 	d, mk, y := at.Day(), at.MonthKey(), at.Year()
 	c.day[d]++
 	c.month[mk]++
 	c.year[y]++
-	return excess{day: c.day[d] > r.DayCap[t], month: c.month[mk] > r.MonthCap, year: c.year[y] > r.YearCap}
+	return excess{day: c.day[d] > r.dayCap(t, w), month: c.month[mk] > r.MonthCap, year: c.year[y] > r.YearCap}
 }
 
 func accumulate(res []RegResult, w Worker, in Input, wins []paidWindow) {
@@ -210,7 +215,7 @@ func accumulate(res []RegResult, w Worker, in Input, wins []paidWindow) {
 		b := bandOf(m.at.OfDay())
 		_, dayOT := hasDay[day]
 		coef := in.Rules.coefficient(t, b, dayOT)
-		res[m.reg].addMinute(day, b, t, coef, c.add(m.at, t, in.Rules), perMinute*coef)
+		res[m.reg].addMinute(day, b, t, coef, c.add(m.at, t, in.Rules, w), perMinute*coef)
 	}
 }
 

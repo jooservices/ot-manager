@@ -1,13 +1,13 @@
 import { DEFAULT_RULES } from "../screens/Rules";
 import type { Bootstrap, DetailRow, Report, SummaryRow } from "../types";
 
-export const OT_COLUMNS = ["#", "Họ và Tên", "Trạng thái", "Đơn Vị", "Ngày đăng ký", "Bắt đầu", "Kết thúc", "Số phút đăng ký", "Lý do tăng ca", "Diễn giải", "Người tạo", "Ngày tạo", "Ngày Duyệt", "Người Duyệt"];
+export const OT_COLUMNS = ["#", "Họ và Tên", "Trạng thái", "Đơn Vị", "Ngày đăng ký", "Bắt đầu", "Kết thúc", "Số phút đăng ký", "Lý do tăng ca", "Diễn giải", "Người tạo", "Ngày tạo", "Ngày Duyệt", "Người Duyệt", "OT không chấm công"];
 export const BCC_COLUMNS = ["Mã NV", "Họ và Tên", "Ngày", "Thứ", "Đăng ký", "Ca", "Ký hiệu", "TG Đến", "TG Về", "Ghi chú", "TG Làm việc", "OT ngày", "OT đêm", ...Array.from({ length: 41 }, (_v, i) => `Cột ${i + 14}`)];
 
 export const boot = (patch: Partial<Bootstrap> = {}): Bootstrap => ({
   departments: [
-    { id: 1, key: "BTR", name: "Phòng Bảo trì", satOff: false, sunOff: true, seq: 2, people: 2 },
-    { id: 2, key: "KHO", name: "Phòng Kho", satOff: true, sunOff: false, seq: 0, people: 0 },
+    { id: 1, key: "BTR", name: "Phòng Bảo trì", satOff: false, sunOff: true, seq: 2, ordinaryCap: 240, people: 2 },
+    { id: 2, key: "KHO", name: "Phòng Kho", satOff: true, sunOff: false, seq: 0, ordinaryCap: 0, people: 0 },
   ],
   employees: [
     { id: 1, code: "BTR001", name: "Đặng Thu Hoa", deptId: 1, salary: 12_000_000, hourly: 0, oldCodes: [] },

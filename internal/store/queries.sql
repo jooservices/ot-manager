@@ -1,14 +1,14 @@
 -- name: ListDepartments :many
-SELECT id, key, name, sat_off, sun_off, seq FROM departments ORDER BY id;
+SELECT id, key, name, sat_off, sun_off, seq, ordinary_cap FROM departments ORDER BY id;
 
 -- name: GetDepartment :one
-SELECT id, key, name, sat_off, sun_off, seq FROM departments WHERE id = ?;
+SELECT id, key, name, sat_off, sun_off, seq, ordinary_cap FROM departments WHERE id = ?;
 
 -- name: InsertDepartment :one
-INSERT INTO departments (key, name, sat_off, sun_off) VALUES (?, ?, ?, ?) RETURNING id;
+INSERT INTO departments (key, name, sat_off, sun_off, ordinary_cap) VALUES (?, ?, ?, ?, ?) RETURNING id;
 
 -- name: UpdateDepartment :execrows
-UPDATE departments SET name = ?, sat_off = ?, sun_off = ? WHERE id = ?;
+UPDATE departments SET name = ?, sat_off = ?, sun_off = ?, ordinary_cap = ? WHERE id = ?;
 
 -- name: NextDepartmentSeq :one
 UPDATE departments SET seq = seq + 1 WHERE id = ? RETURNING seq;

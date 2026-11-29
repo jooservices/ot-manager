@@ -79,8 +79,8 @@ describe("FileScreen with a file loaded", () => {
     expect(screen.getByText("Chờ duyệt", { selector: ".chip" })).toHaveClass("wait");
     expect(screen.getByText("Từ chối", { selector: ".chip" })).toHaveClass("bad");
     expect(screen.getAllByTitle(/Tăng ca theo kế hoạch/).length).toBeGreaterThan(0);
-    expect(screen.getByText("2 dòng · 14 cột")).toBeVisible();
-    expect(screen.getByRole("button", { name: /Cột \(17\/17\)/ })).toBeVisible();
+    expect(screen.getByText("2 dòng · 15 cột")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Cột \(18\/18\)/ })).toBeVisible();
   });
 
   it("goes to the person from a matched name", async () => {
@@ -165,7 +165,7 @@ describe("FileScreen with a file loaded", () => {
   });
 
   it("starts the new person in the department the unit of the row names", async () => {
-    stubApi({ "GET /api/data/ot": { body: { ids: [1, 2, 3], batchIds: [0, 0, 0], batches: [], conflicts: [], rows: [otRow(1, "Người Lạ")] } }, "GET /api/bootstrap": { body: boot({ departments: [{ id: 7, key: "BTR", name: "Phòng Bảo trì", satOff: false, sunOff: true, seq: 0, people: 0 }] }) } });
+    stubApi({ "GET /api/data/ot": { body: { ids: [1, 2, 3], batchIds: [0, 0, 0], batches: [], conflicts: [], rows: [otRow(1, "Người Lạ")] } }, "GET /api/bootstrap": { body: boot({ departments: [{ id: 7, key: "BTR", name: "Phòng Bảo trì", satOff: false, sunOff: true, seq: 0, ordinaryCap: 0, people: 0 }] }) } });
     renderScreen(<FileScreen kind="ot" />);
     await userEvent.click(await screen.findByRole("button", { name: "Thêm nhân sự Người Lạ" }));
     expect(within(await screen.findByRole("dialog")).getByLabelText(/^Phòng/)).toHaveValue("7");
@@ -398,6 +398,41 @@ describe("FileScreen with a file loaded", () => {
     vi.unstubAllGlobals();
   });
 
+  it("says when the rows of a file do not add up, and how many rows a refused file had", async () => {
+    vi.mocked(excel.readSheet).mockResolvedValue([["a"], [1], [2], [3], [4], [5]]);
+    stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: [], count: 4, groups: [], created: [], added: 3, existing: 0, conflicts: 0, blank: 0, sameAs: "", sameAt: "" } } });
+    const first = renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Nhập thêm file" }));
+    await pick("thieu.xlsx");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Còn 2 dòng của file không được tính vào mục nào");
+    first.unmount();
+    stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: { stored: false, errors: ["Dòng 2: giờ Bắt đầu không hợp lệ."], warnings: [], count: 0, groups: [], created: [], added: 0, existing: 0, conflicts: 0, blank: 0, sameAs: "", sameAt: "" } } });
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Nhập thêm file" }));
+    await pick("loi.xlsx");
+    expect(await screen.findByText(/5 dòng dữ liệu,/)).toBeVisible();
+    expect(screen.getByText("không dòng nào được nhập")).toBeVisible();
+  });
+
+  it("offers an Excel template of the file, with a file and without one", async () => {
+    const create = vi.fn(() => "blob:template");
+    vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    stubApi(rowsRoutes("ot"));
+    const first = renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Tải file mẫu" }));
+    first.unmount();
+    stubApi(empty());
+    renderScreen(<FileScreen kind="bcc" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Tải file mẫu" }));
+    expect(create).toHaveBeenCalledTimes(2);
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it("deletes the selected rows after confirming", async () => {
     const api = stubApi({ ...rowsRoutes("ot"), "DELETE /api/data/ot/rows": { body: { deleted: 2 } } });
     renderScreen(<FileScreen kind="ot" />);
@@ -486,7 +521,7 @@ describe("FileScreen with a file loaded", () => {
     await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(api.calls).toContain("PUT /api/data/ot/1"));
     const sent = (api.bodies.find((b) => b && (b as { cells?: unknown[] }).cells) as { cells: unknown[] }).cells;
-    expect(sent).toHaveLength(14);
+    expect(sent).toHaveLength(15);
     expect(sent[0]).toBe("");
   });
 
@@ -528,7 +563,8 @@ describe("FileScreen with a file loaded", () => {
   });
 
   it("replaces the file through the picker and shows the warnings", async () => {
-    stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: ["2 tên không có trong Nhân sự: A, B."], count: 3, groups: [], created: ["Kế toán", "Kho"], added: 2, existing: 1, conflicts: 1, sameAs: "", sameAt: "" } } });
+    vi.mocked(excel.readSheet).mockResolvedValue([["a"], [1], [2], [3], [4]]);
+    stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: ["2 tên không có trong Nhân sự: A, B."], count: 3, groups: [], created: ["Kế toán", "Kho"], added: 2, existing: 1, conflicts: 1, blank: 0, sameAs: "", sameAt: "" } } });
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("BTR001");
     await userEvent.click(screen.getByRole("button", { name: "Nhập thêm file" }));
@@ -536,7 +572,11 @@ describe("FileScreen with a file loaded", () => {
     expect(await screen.findByText("Đã nhập file")).toBeVisible();
     expect(screen.getByText("Cảnh báo (không chặn) (1)")).toBeVisible();
     expect(screen.getByText("Đã tạo 2 phòng ban mới từ cột Đơn Vị: Kế toán, Kho.")).toBeVisible();
-    expect(screen.getByText("2 dòng mới · 1 dòng đã có đúng như vậy, bỏ qua · 1 dòng khác dữ liệu đã có.")).toBeVisible();
+    const tally = within(screen.getByRole("table", { name: "Kết quả nhập" }));
+    expect(tally.getByText("Số dòng trong file").nextElementSibling).toHaveTextContent("4");
+    expect(tally.getByText("Nhập thành công").nextElementSibling).toHaveTextContent("2");
+    expect(tally.getByText("Đã có đúng như vậy, bỏ qua").nextElementSibling).toHaveTextContent("1");
+    expect(screen.queryByText(/không được tính vào mục nào/)).toBeNull();
     expect(screen.getByText(/Các dòng khác dữ liệu đã có không được nhập/)).toBeVisible();
     await userEvent.click(dialog().getByRole("button", { name: "Đóng" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -568,7 +608,7 @@ describe("FileScreen without a file", () => {
   });
 
   it("highlights the drop area while a file is dragged over it and takes a dropped file", async () => {
-    stubApi({ ...empty(), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: [], count: 1, groups: [], created: [], added: 1, existing: 0, conflicts: 0, sameAs: "", sameAt: "" } } });
+    stubApi({ ...empty(), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: [], count: 1, groups: [], created: [], added: 1, existing: 0, conflicts: 0, blank: 0, sameAs: "", sameAt: "" } } });
     renderScreen(<FileScreen kind="ot" />);
     const area = (await screen.findByText("Kéo thả file Excel vào đây")).closest(".drop") as HTMLElement;
     fireEvent.dragEnter(area);

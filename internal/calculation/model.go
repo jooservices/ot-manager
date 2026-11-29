@@ -110,3 +110,21 @@ type UnregisteredRow struct {
 	To      string `json:"to"`
 	Minutes int    `json:"minutes"`
 }
+
+// Only keeps the people and registrations of the given employees (0 stands for the registrations that match nobody),
+// for an export of what the person filtered. The totals are not recalculated: an export does not carry them.
+func (r Report) Only(ids map[int64]bool) Report {
+	out := r
+	out.Summary, out.Details = nil, nil
+	for _, s := range r.Summary {
+		if ids[s.EmployeeID] {
+			out.Summary = append(out.Summary, s)
+		}
+	}
+	for _, d := range r.Details {
+		if ids[d.EmployeeID] {
+			out.Details = append(out.Details, d)
+		}
+	}
+	return out
+}

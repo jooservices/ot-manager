@@ -4,8 +4,8 @@ import { Plain } from "../components/Plain";
 import { Head, IconButton, Table } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
-import { hoursText, isoToVn, moneyText, weekdayNames } from "../lib/format";
-import { BAND_NAME, NEAR_CAP, TYPE_NAME, capShare, coefText } from "../lib/ot";
+import { hoursText, isoToVn, monthLabel, moneyText, weekdayNames } from "../lib/format";
+import { BAND_NAME, NEAR_CAP, TYPE_NAME, capShare, coefText, detailFlag, summaryFlag, summaryNote } from "../lib/ot";
 import { go } from "../lib/route";
 import { type Col, type Filter, showFiltered, uniq } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
@@ -13,6 +13,7 @@ import type { DetailRow, SegmentRow, SummaryRow, UnregisteredRow } from "../type
 import { EmployeeDialog } from "./People";
 import { CalcTabs } from "./CalcTabs";
 import { DepartmentOt } from "./DepartmentOt";
+import { Kpis } from "./Kpis";
 import { PersonOt } from "./PersonOt";
 
 const muted = (text: string, zero: boolean) => (zero ? <span className="muted">{text}</span> : text);
@@ -27,6 +28,14 @@ function hours<R>(label: string, f: (r: R) => number, tip?: string): Col<R> {
 function money<R>(label: string, f: (r: R) => number): Col<R> {
   return { label, cls: "num", sort: f, cell: (r) => moneyCell(f(r)), total: (rows) => moneyText(sum(rows, f)) };
 }
+
+/** The note under the tables that says what the colours of the rows mean. */
+const flagLegend = (
+  <>
+    <span><i className="bad" />Số liệu không hợp lệ</span>
+    <span><i className="diff" />Cần xem lại</span>
+  </>
+);
 
 const baseSummaryCols: Col<SummaryRow>[] = [
   { label: "#", cls: "num", cell: (_r, n) => String(n) },
@@ -46,6 +55,11 @@ const baseSummaryCols: Col<SummaryRow>[] = [
 ];
 
 /** The column that shows how much of the monthly OT cap each person has used. */
+const noteColumn = (capHours: number): Col<SummaryRow> => ({
+  label: "Lưu ý", sort: (r) => summaryNote(r, capHours),
+  cell: (r) => { const note = summaryNote(r, capHours); return note ? <span className={`chip ${summaryFlag(r, capHours) === "bad" ? "bad" : "wait"}`}>{note}</span> : null; },
+});
+
 const capColumn = (capHours: number): Col<SummaryRow> => ({
   label: "Mức dùng mốc tháng", tip: `Giờ OT được tính so với mốc ${capHours} giờ mỗi tháng; từ ${NEAR_CAP * 100}% là gần mốc`, cls: "num", sort: (r) => capShare(r.minutes, capHours),
   cell: (r) => {
@@ -55,7 +69,10 @@ const capColumn = (capHours: number): Col<SummaryRow> => ({
   },
 });
 
+const FLAGS: [string, string][] = [["bad", "Số liệu không hợp lệ"], ["warn", "Cần xem lại"]];
+
 const summaryFilters = (rows: SummaryRow[], capHours: number): Filter<SummaryRow>[] => [
+  { label: "Lưu ý", options: () => FLAGS, test: (r, v) => summaryFlag(r, capHours) === v },
   { label: "Mốc tháng", options: () => [["near", `Từ ${NEAR_CAP * 100}% mốc trở lên`]], test: (r) => capShare(r.minutes, capHours) >= NEAR_CAP },
   { label: "Phòng", options: () => uniq(rows, (r) => r.deptName), test: (r, v) => r.deptName === v },
   { label: "Có OT", options: () => YES_NO, test: (r, v) => (v === "yes") === r.minutes > 0 },
@@ -93,6 +110,7 @@ function detailCols(addPerson: (name: string) => void): Col<DetailRow>[] {
 
 function detailFilters(rows: DetailRow[]): Filter<DetailRow>[] {
   return [
+    { label: "Lưu ý", options: () => FLAGS, test: (r, v) => detailFlag(r) === v },
     { label: "Phòng", options: () => uniq(rows, (r) => r.deptName), test: (r, v) => r.deptName === v },
     { label: "Nhân sự", options: () => [...new Map(rows.filter((r) => r.employeeId).map((r) => [String(r.employeeId), `${r.code} · ${r.name}`])).entries()], test: (r, v) => String(r.employeeId) === v },
     { label: "Loại ngày", options: () => [["ordinary", "Thường"], ["rest", "Nghỉ"], ["holiday", "Lễ"]], test: (r, v) => r.types.includes(v) },
@@ -155,7 +173,7 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
   const filters = useMemo(() => detailFilters(details), [details]);
   const monthCap = boot.rules.monthCapHours;
   const sumFilters = useMemo(() => summaryFilters(report?.summary ?? [], monthCap), [report?.summary, monthCap]);
-  const summaryCols = useMemo(() => [...baseSummaryCols, capColumn(monthCap)], [monthCap]);
+  const summaryCols = useMemo(() => [...baseSummaryCols, capColumn(monthCap), noteColumn(monthCap)], [monthCap]);
   const [, refresh] = useState(0);
   const near = (report?.summary ?? []).filter((r) => capShare(r.minutes, monthCap) >= NEAR_CAP).length;
   useMemo(() => {
@@ -180,20 +198,24 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
   const hourlyOf = (id: number) => report?.summary.find((s) => s.employeeId === id)?.hourly ?? 0;
   const monthText = report ? `${report.month % 100}/${Math.floor(report.month / 100)}` : "";
 
-  const exportButton = hasData && report ? <a className="btn" href={api.exportUrl(report.month)} download><Icon name="dl" />Xuất Excel</a> : null;
+  // The Excel export follows the filters of the table on screen: everyone when nothing is filtered, otherwise only those shown.
+  const exportButton = (month: number) => ({ rows, filtered }: { rows: { employeeId: number }[]; filtered: boolean }) => (
+    <a className="btn" href={api.exportUrl(month, filtered ? [...new Set(rows.map((r) => r.employeeId))] : undefined)} download><Icon name="dl" />{filtered ? "Xuất Excel (đang lọc)" : "Xuất Excel"}</a>
+  );
   return (
     <>
       <Head title="Tính OT" sub="Tiền OT và tiền OT chịu thuế của từng nhân sự, tính từ file đăng ký OT, file chấm công và các thiết lập." />
+      {boot.months.length > 0 && (
+        <label className="mselect">
+          Tháng
+          <select aria-label="Tháng đang xem" value={app.month} onChange={(e) => app.setMonth(Number(e.target.value))}>
+            {boot.months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+          </select>
+        </label>
+      )}
       {hasData && report ? (
         <>
-          <div className="kpis">
-            {[
-              ["Giờ OT được tính", hoursText(report.kpi.minutes), `giờ trong tháng ${monthText}`],
-              ["Tiền OT", `${moneyText(report.kpi.money)} đ`, "tổng của mọi nhân sự"],
-              ["Giờ OT chịu thuế", hoursText(report.kpi.taxable), "giờ vượt mốc ngày, tháng hoặc năm"],
-              ["Tiền OT chịu thuế", `${moneyText(report.kpi.taxMoney)} đ`, "phần chịu thuế của tiền OT"],
-            ].map(([l, v, s]) => <div className="kpi" key={l}><span>{l}</span><b>{v}</b><small>{s}</small></div>)}
-          </div>
+          <Kpis {...report.kpi} period={`trong tháng ${monthText}`} />
           {missingFile && <div className="alert info" role="status">Chưa có file {missingFile}, nên kết quả chưa đầy đủ.</div>}
           {missingMonth && <div className="alert info" role="status">File {missingMonth} chưa có dòng nào của tháng {monthText}: hai file có thể thuộc hai kỳ khác nhau, nên kết quả tháng này chưa đầy đủ.</div>}
           {report.firstDay && <div className="note">Lũy kế năm chỉ tính từ dữ liệu đã nạp (từ {isoToVn(report.firstDay)}), nên mốc {boot.rules.yearCapHours} giờ/năm có thể chạm muộn hơn thực tế.</div>}
@@ -208,10 +230,10 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
       <CalcTabs tab={tab} />
       {hasData && report && (
         <section className="card">
-          {tab === "tinh-ot" && <Table id="tinh-ot" label="Tổng hợp theo người" cols={summaryCols} rows={report.summary} rowKey={(r) => String(r.employeeId)} text={(r) => `${r.code} ${r.name} ${r.deptName}`} filters={sumFilters} chooser pin={3} toolbar={exportButton} onRowClick={setPerson} />}
+          {tab === "tinh-ot" && <Table id="tinh-ot" label="Tổng hợp theo người" cols={summaryCols} rows={report.summary} rowKey={(r) => String(r.employeeId)} text={(r) => `${r.code} ${r.name} ${r.deptName}`} filters={sumFilters} chooser pin={3} toolbar={exportButton(report.month)} onRowClick={setPerson} rowClass={(r) => (summaryFlag(r, monthCap) ? `flag-${summaryFlag(r, monthCap)}` : "")} legend={flagLegend} />}
           {tab === "tinh-ot-phong" && <DepartmentOt rows={report.summary} />}
           {tab === "tinh-ot-chi-tiet" && (
-            <Table id="tinh-ot-chi-tiet" label="Chi tiết từng lần OT" cols={cols} rows={details} rowKey={(r) => String(r.index)} text={(r) => (r.employeeId ? `${r.code} ${r.name} ${r.deptName}` : r.name)} filters={filters} chooser hidden={["Phòng"]} pin={3} toolbar={exportButton} onRowClick={setViewing} />
+            <Table id="tinh-ot-chi-tiet" label="Chi tiết từng lần OT" cols={cols} rows={details} rowKey={(r) => String(r.index)} text={(r) => (r.employeeId ? `${r.code} ${r.name} ${r.deptName}` : r.name)} filters={filters} chooser hidden={["Phòng"]} pin={3} toolbar={exportButton(report.month)} onRowClick={setViewing} rowClass={(r) => (detailFlag(r) ? `flag-${detailFlag(r)}` : "")} legend={flagLegend} />
           )}
         </section>
       )}

@@ -8,6 +8,8 @@ type Worker struct {
 	SatOff bool
 	SunOff bool
 	Rate   float64
+	// OrdinaryCap is the daily cap on an ordinary day in minutes for this worker's department; 0 uses the rule.
+	OrdinaryCap int
 }
 
 // Calendar knows the public holidays. A holiday wins over the weekly rest days.

@@ -1,4 +1,4 @@
-import type { Cell, FileData, LogEntry, Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Settings } from "../types";
+import type { Cell, FileData, LogEntry, Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Settings, UpdateInfo } from "../types";
 
 /** An error the server explained in words for the user. */
 export class ApiError extends Error {
@@ -35,6 +35,7 @@ export interface DepartmentInput {
   key: string;
   satOff: boolean;
   sunOff: boolean;
+  ordinaryCap: number;
 }
 export interface EmployeeInput {
   name: string;
@@ -74,6 +75,10 @@ export const api = {
   state: () => json<DataState>("GET", "/api/state"),
   restore: (data: ArrayBuffer) => send("POST", "/api/restore", data, "application/octet-stream").then(() => undefined),
   shutdown: () => json<void>("POST", "/api/shutdown"),
-  exportUrl: (month: number) => `/api/export?month=${month}`,
+  checkUpdate: () => json<UpdateInfo>("GET", "/api/update"),
+  installUpdate: () => json<UpdateInfo>("POST", "/api/update"),
+  health: () => json<{ status: string; version: string }>("GET", "/api/health"),
+  /** The address of the Excel export of a month; with `employees` only those people (what the person filtered to). */
+  exportUrl: (month: number, employees?: number[]) => `/api/export?month=${month}${employees ? `&emp=${employees.join(",")}` : ""}`,
   backupUrl: "/api/backup",
 };

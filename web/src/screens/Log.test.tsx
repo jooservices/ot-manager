@@ -25,6 +25,7 @@ describe("Log", () => {
     expect(screen.getByRole("heading", { name: "Nhật ký" })).toBeVisible();
     const rows = within(screen.getByRole("table", { name: "Nhật ký" })).getAllByRole("row");
     expect(rows).toHaveLength(5);
+    expect(screen.queryByRole("columnheader", { name: "Chi tiết" })).toBeNull();
     expect(within(rows[1] as HTMLElement).getByText("Sửa")).toBeVisible();
     expect(within(rows[2] as HTMLElement).getByText("Nhập file")).toBeVisible();
     expect(within(rows[2] as HTMLElement).getByText("Duyệt OT")).toBeVisible();
@@ -33,19 +34,25 @@ describe("Log", () => {
     expect(within(rows[1] as HTMLElement).getByText(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/)).toBeVisible();
   });
 
-  it("shows the data before and after a change, and nothing to open when there is none", async () => {
+  it("opens an entry when its row is clicked: the data before and after, or just the summary when there is none", async () => {
     stubApi({ "GET /api/log": { body: { entries } } });
     renderScreen(<Log />);
     await screen.findByText("Nhập file Duyệt OT “ot.xls”: 3 dòng.");
-    expect(screen.getAllByRole("button", { name: "Xem chi tiết" })).toHaveLength(2);
-    await userEvent.click(screen.getAllByRole("button", { name: "Xem chi tiết" })[0] as HTMLElement);
-    const dialog = within(await screen.findByRole("dialog", { name: "Chi tiết thay đổi" }));
+    expect(screen.queryByRole("button", { name: "Xem chi tiết" })).toBeNull();
+    const rows = () => within(screen.getByRole("table", { name: "Nhật ký" })).getAllByRole("row");
+    await userEvent.click(rows()[1] as HTMLElement);
+    const dialog = within(await screen.findByRole("dialog", { name: "Chi tiết nhật ký" }));
     expect(dialog.getByText("Trước")).toBeVisible();
     expect(dialog.getByText(/"salary": 1/)).toBeVisible();
     expect(dialog.getByText(/"salary": 2/)).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Đóng" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    await userEvent.click(screen.getAllByRole("button", { name: "Xem chi tiết" })[1] as HTMLElement);
+    await userEvent.click(rows()[2] as HTMLElement);
+    const plain = within(await screen.findByRole("dialog", { name: "Chi tiết nhật ký" }));
+    expect(plain.getByText("Nhập file Duyệt OT “ot.xls”: 3 dòng.")).toBeVisible();
+    expect(plain.queryByText("Trước")).toBeNull();
+    await userEvent.click(plain.getByRole("button", { name: "Đóng" }));
+    await userEvent.click(rows()[3] as HTMLElement);
     expect(within(await screen.findByRole("dialog")).getByText("—")).toBeVisible();
   });
 

@@ -27,12 +27,13 @@ type AttendanceRow struct {
 }
 
 type Department struct {
-	ID     int64
-	Key    string
-	Name   string
-	SatOff int64
-	SunOff int64
-	Seq    int64
+	ID          int64
+	Key         string
+	Name        string
+	SatOff      int64
+	SunOff      int64
+	Seq         int64
+	OrdinaryCap int64
 }
 
 type Employee struct {

@@ -199,6 +199,7 @@ type importResult struct {
 	Added     int      `json:"added"`
 	Existing  int      `json:"existing"`
 	Conflicts int      `json:"conflicts"`
+	Blank     int      `json:"blank"`
 	SameAs    string   `json:"sameAs"`
 	SameAt    string   `json:"sameAt"`
 }
@@ -232,7 +233,7 @@ func (a *api) importFile(r *http.Request) (any, error) {
 	return importResult{
 		Stored: len(report.Errors) == 0, Errors: nonNil(report.Errors), Warnings: nonNil(report.Warnings),
 		Count: len(report.Rows), Groups: nonNil(report.Groups), Created: nonNil(report.Created),
-		Added: report.Added, Existing: report.Existing, Conflicts: report.Conflicts, SameAs: report.SameAs, SameAt: report.SameAt,
+		Added: report.Added, Existing: report.Existing, Conflicts: report.Conflicts, SameAs: report.SameAs, SameAt: report.SameAt, Blank: report.Blank,
 	}, nil
 }
 
@@ -461,6 +462,9 @@ func (a *api) export(r *http.Request) (any, error) {
 	settings, err := a.Rules.Get(r.Context())
 	if err != nil {
 		return nil, err
+	}
+	if ids, filtered := employeeFilter(r); filtered {
+		report = report.Only(ids)
 	}
 	data, err := export.Workbook(report, settings)
 	return download{export.Filename(report.Month), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data}, err

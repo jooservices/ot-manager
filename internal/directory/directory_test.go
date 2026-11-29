@@ -482,3 +482,19 @@ func TestEmployeeLimitsAndDuplicateNames(t *testing.T) {
 		t.Errorf("an unreadable list is reported as it is: %v", err)
 	}
 }
+
+func TestDepartmentCapOfOrdinaryDays(t *testing.T) {
+	svc := NewDepartments(open(t))
+	d, err := svc.Create(ctx, DepartmentInput{Name: "Bảo trì", Key: "BTR", OrdinaryCap: 240})
+	if err != nil || d.OrdinaryCap != 240 {
+		t.Fatalf("created = %+v, %v", d, err)
+	}
+	u, err := svc.Update(ctx, d.ID, DepartmentInput{Name: "Bảo trì", OrdinaryCap: 0})
+	if err != nil || u.OrdinaryCap != 0 {
+		t.Fatalf("updated = %+v, %v", u, err)
+	}
+	_, err = svc.Create(ctx, DepartmentInput{Name: "Kho", Key: "KHO", OrdinaryCap: 24*60 + 1})
+	wantValidation(t, "create over 24 hours", err)
+	_, err = svc.Update(ctx, d.ID, DepartmentInput{Name: "Bảo trì", OrdinaryCap: -1})
+	wantValidation(t, "update negative", err)
+}

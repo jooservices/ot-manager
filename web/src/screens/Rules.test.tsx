@@ -46,7 +46,7 @@ describe("Rules", () => {
     stubApi();
     await open();
     expect(screen.getByLabelText(/^Mỗi tháng/)).toHaveValue(40);
-    expect(screen.getByLabelText(/^Mỗi ngày, ngày thường/)).toHaveValue(4);
+    expect(screen.getByLabelText(/^Mỗi ngày, ngày thường/)).toHaveValue(4.75);
     expect(screen.getByLabelText("Ngày thường, cột 1")).toHaveValue("1,5");
     expect(screen.getByLabelText(/^Số giờ chuẩn/)).toHaveValue(200);
     expect(screen.getByRole("button", { name: "Lưu" })).toBeDisabled();

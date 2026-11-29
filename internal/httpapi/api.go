@@ -50,6 +50,8 @@ type Config struct {
 	Maintenance Maintenance
 	Backups     func() (dir string, files []backup.Info, err error) // the automatic backups kept next to the data
 	Shutdown    func()                                              // stops the application
+	Updater     Updater                                             // finds and installs a newer release
+	Restart     func()                                              // stops the application and starts it again
 	Web         fs.FS                                               // the built user interface
 	Version     string
 	Now         func() time.Time
@@ -113,5 +115,7 @@ func (a *api) routes() map[string]route {
 		"GET /api/backup":                      a.backup,
 		"POST /api/restore":                    a.restore,
 		"POST /api/shutdown":                   a.shutdown,
+		"GET /api/update":                      a.checkUpdate,
+		"POST /api/update":                     a.installUpdate,
 	}
 }

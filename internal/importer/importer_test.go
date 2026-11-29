@@ -33,7 +33,7 @@ func header(kind store.Kind) []any {
 }
 
 func otRow(name string) []any {
-	r := make([]any, 14)
+	r := make([]any, 15)
 	r[fileimport.OTName], r[fileimport.OTStatus], r[fileimport.OTDate] = name, fileimport.Approved, 46204.0
 	r[fileimport.OTStart], r[fileimport.OTEnd] = 0.75, 0.875
 	return r
@@ -331,7 +331,9 @@ func TestTheLatestRemovalCanBeUndone(t *testing.T) {
 
 type noFileInfo struct{ Store }
 
-func (noFileInfo) FileInfo(context.Context, store.Kind) (store.File, error) { return store.File{}, errBoom }
+func (noFileInfo) FileInfo(context.Context, store.Kind) (store.File, error) {
+	return store.File{}, errBoom
+}
 
 func TestUndoingNeedsTheStoredRowsAndAWritableStore(t *testing.T) {
 	st := newStore(t)

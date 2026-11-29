@@ -38,6 +38,8 @@ func statusOf(err error) (int, string) {
 		return http.StatusBadRequest, "Hãy nạp phòng ban mẫu trước khi nạp nhân sự mẫu."
 	case errors.Is(err, store.ErrBadBackup):
 		return http.StatusBadRequest, "File sao lưu không hợp lệ hoặc của phiên bản khác."
+	case errors.Is(err, errUpdate):
+		return http.StatusBadGateway, "Không cập nhật được: " + strings.TrimPrefix(err.Error(), errUpdate.Error()+": ")
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, sample.ErrUnknownPart):
 		return http.StatusNotFound, "Không tìm thấy dữ liệu."
 	case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrInUse):

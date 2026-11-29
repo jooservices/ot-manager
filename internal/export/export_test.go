@@ -64,7 +64,7 @@ func TestDetailSheet(t *testing.T) {
 
 func TestRulesSheet(t *testing.T) {
 	f := open(t, testkit.Must(Workbook(report(), rules.Default())).At(t))
-	testkit.Eq(t, "ordinary cap", cell(t, f, SheetRules, "B2"), "4")
+	testkit.Eq(t, "ordinary cap", cell(t, f, SheetRules, "B2"), "4.75")
 	testkit.Eq(t, "year cap", cell(t, f, SheetRules, "B6"), "200")
 	testkit.Eq(t, "ordinary coefficients", cell(t, f, SheetRules, "B9"), "1,5 | 2,1 | 2 | 2")
 	testkit.Eq(t, "holiday coefficients", cell(t, f, SheetRules, "B11"), "3 | 3,9 | 3,9 | 3,9")

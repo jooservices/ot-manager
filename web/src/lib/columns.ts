@@ -3,7 +3,7 @@ import type { FileKind, Row } from "../types";
 
 // The column types of the two Excel files (the header comes from the server).
 
-const otTypes: CellType[] = ["num", "text", "text", "text", "date", "time", "time", "num", "text", "text", "text", "datetime", "datetime", "text"];
+const otTypes: CellType[] = ["num", "text", "text", "text", "date", "time", "time", "num", "text", "text", "text", "datetime", "datetime", "text", "text"];
 
 const attendanceTypes = (): CellType[] => {
   const types: CellType[] = Array.from({ length: 54 }, () => "num");

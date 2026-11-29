@@ -17,6 +17,7 @@ export function stubApi(routes: Routes = {}): { calls: string[]; bodies: unknown
   const all: Routes = {
     "GET /api/bootstrap": { body: boot() },
     "GET /api/calculation": { body: report() },
+    "GET /api/update": { body: { current: "test", latest: "test", newer: false, page: "" } },
     "GET /api/state": { body: { empty: false, pristine: false } },
     ...routes,
   };

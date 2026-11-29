@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detailRow } from "../test/fixtures";
-import { payLines } from "./ot";
+import { detailFlag, payLines, summaryFlag, summaryNote } from "./ot";
+import { summaryRow } from "../test/fixtures";
 
 const seg = (type: string, band: number, coef: number, minutes: number, money: number) => ({ day: "2026-08-03", band, type, coef, minutes, dayExcess: 0, monthExcess: 0, yearExcess: 0, taxable: 0, money, taxMoney: 0 });
 
@@ -23,5 +24,31 @@ describe("payLines", () => {
 
   it("gives nothing for registrations without paid time", () => {
     expect(payLines([detailRow({ segments: [] })])).toEqual([]);
+  });
+});
+
+describe("the flags of the calculation", () => {
+  it("marks registrations that cannot be right and the ones to look at again", () => {
+    expect(detailFlag(detailRow({ note: "Đủ giờ duyệt", extra: 0, dayExcess: 0 }))).toBe("");
+    expect(detailFlag(detailRow({ employeeId: 0 }))).toBe("bad");
+    expect(detailFlag(detailRow({ money: 0 }))).toBe("bad");
+    expect(detailFlag(detailRow({ late: true, note: "Đủ giờ duyệt", extra: 0, dayExcess: 0 }))).toBe("warn");
+    expect(detailFlag(detailRow({ minutes: 0, money: 0, note: "Đủ giờ duyệt", extra: 0, dayExcess: 0 }))).toBe("warn");
+    expect(detailFlag(detailRow({ note: "Thực tế ít hơn giờ duyệt", extra: 0, dayExcess: 0 }))).toBe("warn");
+    expect(detailFlag(detailRow({ note: "Đủ giờ duyệt", extra: 0, dayExcess: 0, monthExcess: 5 }))).toBe("warn");
+    expect(detailFlag(detailRow({ note: "Đủ giờ duyệt", extra: 0, dayExcess: 0, yearExcess: 5 }))).toBe("warn");
+  });
+
+  it("marks people without pay and people close to a cap, with a note in words", () => {
+    const calm = { minutes: 60, taxable: 0 };
+    expect(summaryFlag(summaryRow(calm), 40)).toBe("");
+    expect(summaryNote(summaryRow(calm), 40)).toBe("");
+    expect(summaryFlag(summaryRow({ ...calm, hourly: 0 }), 40)).toBe("bad");
+    expect(summaryNote(summaryRow({ ...calm, hourly: 0 }), 40)).toBe("Chưa có lương nên chưa tính được tiền");
+    expect(summaryFlag(summaryRow({ minutes: 2000, taxable: 0 }), 40)).toBe("warn");
+    expect(summaryNote(summaryRow({ minutes: 2000, taxable: 0 }), 40)).toBe("Gần mốc OT tháng");
+    expect(summaryNote(summaryRow({ minutes: 2400, taxable: 0 }), 40)).toBe("Đã chạm mốc OT tháng");
+    expect(summaryFlag(summaryRow({ ...calm, taxable: 30 }), 40)).toBe("warn");
+    expect(summaryNote(summaryRow({ ...calm, taxable: 30 }), 40)).toBe("Có giờ chịu thuế");
   });
 });

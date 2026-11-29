@@ -52,8 +52,8 @@ describe("api", () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ key: "ABC", rows: [], count: 1 }), { status: 200 })));
     vi.stubGlobal("fetch", fetchMock);
     await api.suggestKey("Phòng ABC");
-    await api.createDepartment({ name: "x", key: "ABC", satOff: false, sunOff: true });
-    await api.updateDepartment(2, { name: "x", key: "ABC", satOff: false, sunOff: true });
+    await api.createDepartment({ name: "x", key: "ABC", satOff: false, sunOff: true, ordinaryCap: 0 });
+    await api.updateDepartment(2, { name: "x", key: "ABC", satOff: false, sunOff: true, ordinaryCap: 0 });
     await api.deleteDepartment(2);
     await api.updateEmployee(4, { name: "x", deptId: 1, salary: 1, hourly: 0 });
     await api.saveHoliday("2026-01-01", "Tết");
@@ -85,6 +85,7 @@ describe("api", () => {
   });
   it("builds the download addresses", () => {
     expect(api.exportUrl(202607)).toBe("/api/export?month=202607");
+    expect(api.exportUrl(202607, [1, 3])).toBe("/api/export?month=202607&emp=1,3");
     expect(api.backupUrl).toBe("/api/backup");
   });
 });

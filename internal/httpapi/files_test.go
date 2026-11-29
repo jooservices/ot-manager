@@ -28,7 +28,7 @@ func header(kind store.Kind) []any {
 }
 
 func otRow(name string) []any {
-	r := make([]any, 14)
+	r := make([]any, 15)
 	r[fileimport.OTName], r[fileimport.OTStatus], r[fileimport.OTDate] = name, fileimport.Approved, 46204.0
 	r[fileimport.OTStart], r[fileimport.OTEnd] = 0.75, 0.875
 	return r
@@ -43,7 +43,7 @@ func TestBootstrapOfAnEmptyApplication(t *testing.T) {
 	b := decode[bootstrap](t, e.call("GET", "/api/bootstrap", nil))
 	testkit.Eq(t, "version", b.Version, "test")
 	testkit.Eq(t, "files", [2]bool{b.Files["ot"].Loaded, b.Files["bcc"].Loaded}, [2]bool{false, false})
-	testkit.Eq(t, "columns", [2]int{len(b.Columns["ot"]), len(b.Columns["bcc"])}, [2]int{14, 54})
+	testkit.Eq(t, "columns", [2]int{len(b.Columns["ot"]), len(b.Columns["bcc"])}, [2]int{15, 54})
 	testkit.Eq(t, "rules", b.Rules.StandardHours, 200.0)
 }
 
@@ -340,7 +340,7 @@ func TestImportsAddUpAndAConflictIsShownAndSettledFromThePage(t *testing.T) {
 	second := decode[importResult](t, e.call("POST", "/api/files/ot", upload("b.xls", changed, otRow("Bình"))))
 	testkit.Eq(t, "second", [3]int{second.Added, second.Existing, second.Conflicts}, [3]int{1, 0, 1})
 	rows := decode[fileRows](t, e.call("GET", "/api/data/ot", nil))
-	testkit.Eq(t, "two rows, one marked", [3]int{len(rows.Rows), len(rows.Conflicts), len(rows.Conflicts[0].Offered)}, [3]int{2, 1, 14})
+	testkit.Eq(t, "two rows, one marked", [3]int{len(rows.Rows), len(rows.Conflicts), len(rows.Conflicts[0].Offered)}, [3]int{2, 1, 15})
 	testkit.Eq(t, "which row", rows.Conflicts[0].Index, 0)
 	id := rows.Conflicts[0].ID
 	path := "/api/data/ot/" + strconv.FormatInt(id, 10) + "/resolve"
@@ -455,4 +455,16 @@ func TestOneImportCanBeRemovedAndTheBackupsAreListed(t *testing.T) {
 	testkit.Eq(t, "dir", got["dir"], "/data/backups")
 	e.backupErr = errors.New("unreadable")
 	testkit.Eq(t, "failure", e.status("GET", "/api/backups", nil), http.StatusInternalServerError)
+}
+
+func TestAnExportCanBeNarrowedToTheEmployeesThatWereFiltered(t *testing.T) {
+	e := newEnv(t)
+	e.seedAll()
+	all := e.call("GET", "/api/export?month=202611", nil).Body.Len()
+	one := e.call("GET", "/api/export?month=202611&emp=1", nil)
+	testkit.Eq(t, "status", one.Code, http.StatusOK)
+	testkit.Eq(t, "smaller than everyone", one.Body.Len() < all, true)
+	none := e.call("GET", "/api/export?month=202611&emp=", nil)
+	testkit.Eq(t, "nobody is still a workbook", none.Code, http.StatusOK)
+	testkit.Eq(t, "bad ids are ignored", e.call("GET", "/api/export?month=202611&emp=x,1", nil).Code, http.StatusOK)
 }

@@ -69,13 +69,16 @@ func (s *attendanceScan) duplicate(line int, code string, date any) {
 func scanAttendance(rows [][]any, dir Directory) Report {
 	s := &attendanceScan{directory: dir, seen: map[string]int{}}
 	var out []Row
+	blank := 0
 	for i, raw := range rows {
 		if emptyRow(raw) {
+			blank++
 			continue
 		}
 		if title, ok := groupTitle(raw); ok {
 			s.group = title
 			s.groups.add(title)
+			blank++
 			continue
 		}
 		row := normalize(raw, len(attendanceColumns))
@@ -88,5 +91,5 @@ func scanAttendance(rows [][]any, dir Directory) Report {
 	if len(out) == 0 {
 		s.errorf("File không có dòng dữ liệu.")
 	}
-	return Report{Errors: s.errors, Warnings: s.warnings, Rows: out, Groups: s.groups.items}
+	return Report{Errors: s.errors, Warnings: s.warnings, Rows: out, Groups: s.groups.items, Blank: blank}
 }

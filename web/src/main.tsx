@@ -11,12 +11,15 @@ import "@fontsource/roboto/vietnamese-400.css";
 import "@fontsource/roboto/vietnamese-500.css";
 import "@fontsource/roboto/vietnamese-700.css";
 import "./styles.css";
+import { Gate } from "./components/Gate";
 import { AppProvider } from "./state/AppState";
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
-    <AppProvider>
-      <App />
-    </AppProvider>
+    <Gate>
+      <AppProvider>
+        <App />
+      </AppProvider>
+    </Gate>
   </StrictMode>,
 );

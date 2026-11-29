@@ -69,6 +69,60 @@ describe("Calculation summary", () => {
     expect((await screen.findAllByText(/File Duyệt OT chưa có dòng nào của tháng 8\/2026/)).length).toBeGreaterThan(0);
   });
 
+  it("exports everyone until the person filters, and then only the people that are shown", async () => {
+    await openSummary();
+    expect(screen.getByRole("link", { name: "Xuất Excel" })).toHaveAttribute("href", "/api/export?month=202608");
+    await pick("Có OT", "yes");
+    const filtered = screen.getByRole("link", { name: "Xuất Excel (đang lọc)" });
+    expect(filtered).toHaveAttribute("href", "/api/export?month=202608&emp=1");
+  });
+
+  it("exports the people of the registrations that are shown on the detail tab", async () => {
+    await openDetail({ kq: "paid" });
+    expect(screen.getByRole("link", { name: "Xuất Excel (đang lọc)" })).toHaveAttribute("href", "/api/export?month=202608&emp=1,2");
+  });
+
+  it("highlights the people whose pay cannot be right or who need another look, and filters them", async () => {
+    await openSummary(report({ summary: [summaryRow({ hourly: 0, name: "Không Lương" }), summaryRow({ employeeId: 2, name: "Gần Mốc", minutes: 2000, taxable: 0 }), summaryRow({ employeeId: 3, name: "Bình Thường", minutes: 60, taxable: 0 })] }));
+    const rows = within(screen.getByRole("table", { name: "Tổng hợp theo người" })).getAllByRole("row");
+    expect(rows[1]).toHaveClass("flag-bad");
+    expect(within(rows[1] as HTMLElement).getByText("Chưa có lương nên chưa tính được tiền")).toHaveClass("bad");
+    expect(rows[2]).toHaveClass("flag-warn");
+    expect(within(rows[2] as HTMLElement).getByText("Gần mốc OT tháng")).toHaveClass("wait");
+    expect(rows[3]).not.toHaveClass("flag-bad");
+    expect(document.querySelector(".legend i.bad")).not.toBeNull();
+    await pick("Lưu ý", "bad");
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
+  });
+
+  it("highlights the registrations that are wrong or worth a second look, and filters them", async () => {
+    await openDetail();
+    const rows = within(screen.getByRole("table", { name: "Chi tiết từng lần OT" })).getAllByRole("row");
+    expect(rows[1]).toHaveClass("flag-warn");
+    expect(rows[2]).toHaveClass("flag-bad");
+    await pick("Lưu ý", "bad");
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
+  });
+
+  it("leaves a registration that is in order without a colour", async () => {
+    await openDetail({}, report({ details: [detailRow({ note: "Đủ giờ duyệt", extra: 0, dayExcess: 0 })] }));
+    expect(within(screen.getByRole("table", { name: "Chi tiết từng lần OT" })).getAllByRole("row")[1]).not.toHaveClass("flag-warn", "flag-bad");
+  });
+
+  it("lets the person choose the month of the calculation, in the page", async () => {
+    const api = stubApi({ "GET /api/calculation": { body: report() } });
+    renderScreen(<Calculation tab="tinh-ot" initial={{}} />);
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Tháng đang xem" }), "202607");
+    await waitFor(() => expect(api.calls).toContain("GET /api/calculation?month=202607"));
+  });
+
+  it("shows no month choice while there is no month", async () => {
+    stubApi({ "GET /api/calculation": { body: report() }, "GET /api/bootstrap": { body: boot({ months: [] }) } });
+    renderScreen(<Calculation tab="tinh-ot" initial={{}} />);
+    await screen.findByText(/Tiền OT và tiền OT chịu thuế của từng nhân sự/);
+    expect(screen.queryByRole("combobox", { name: "Tháng đang xem" })).toBeNull();
+  });
+
   it("lists what needs a look and goes to it", async () => {
     await openSummary();
     expect(screen.getByText("Cần kiểm tra")).toBeVisible();

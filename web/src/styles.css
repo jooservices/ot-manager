@@ -29,6 +29,8 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
   padding-inline: max(var(--sp4), env(safe-area-inset-left, 0px)) max(var(--sp4), env(safe-area-inset-right, 0px)); }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--appbar); }
 .appbar h1 { font-size: var(--fs-dlg); font-weight: 500; margin: 0; letter-spacing: .15px; }
+.ver { font-size: var(--fs-label); opacity: .75; }
+.appbar .upd { min-height: 32px; padding: 0 var(--sp3); }
 .badge { font-size: var(--fs-label); letter-spacing: .8px; text-transform: uppercase; border: 1px solid color-mix(in srgb, var(--on-appbar) 45%, transparent); padding: 2px var(--sp2); border-radius: var(--radius-s); }
 .mselect { display: flex; align-items: center; gap: var(--sp2); font-size: var(--fs-small); }
 .mselect select { height: var(--ctl-sm); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-s); padding: 0 var(--sp2); }
@@ -106,7 +108,8 @@ td select.cellin { text-align: left; }
 input[type=date] { color-scheme: dark; }
 .ibtn { all: unset; font-size: var(--fs-body); line-height: 1.5; cursor: pointer; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; display: inline-grid; place-items: center; color: var(--muted); }
 .ibtn:hover:not(:disabled) { background: var(--surface-2); color: var(--primary); }
-.ibtn.danger:hover:not(:disabled) { color: var(--error); }
+.ibtn.danger { color: var(--error); }
+.ibtn.danger:hover:not(:disabled) { background: var(--bad-bg); color: var(--bad-fg); }
 .ibtn:disabled { opacity: .35; cursor: not-allowed; }
 .ibtn:focus-visible { outline: 2px solid var(--accent); }
 .link { all: unset; cursor: pointer; color: var(--primary); padding: var(--sp1) var(--sp2); border-radius: var(--radius-s); font-weight: 500; }
@@ -218,8 +221,8 @@ th.pin1, th.pin2, th.pin3 { z-index: 3; }
 .day:focus-visible { outline: 2px solid var(--accent); }
 
 @media (max-width: 960px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
-  nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--border); padding: var(--sp2) max(var(--sp2), env(safe-area-inset-left, 0px)); overflow-x: auto; }
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  nav { flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: var(--sp2) max(var(--sp2), env(safe-area-inset-left, 0px)); overflow-x: auto; }
   nav a { white-space: nowrap; }
   nav small, nav .grp { display: none; }
   main { padding: var(--sp4) max(var(--sp4), env(safe-area-inset-right, 0px)) var(--sp5) max(var(--sp4), env(safe-area-inset-left, 0px)); }
@@ -231,10 +234,10 @@ th.pin1, th.pin2, th.pin3 { z-index: 3; }
 
 /* ---- additions for the real application (same tokens, same look) ---- */
 .menu { max-height: min(70vh, 560px); }
-.rowchk { display: inline-flex; align-items: center; gap: var(--sp2); line-height: 1; }
+.rowchk { display: flex; justify-content: flex-start; align-items: center; gap: var(--sp2); line-height: 1; }
 .rowchk input { margin: 0; flex: none; }
-.rowchk input, th .selall { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
-th .plain.selhead { gap: var(--sp2); }
+.rowchk input, th .selall { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; flex: none; }
+th .plain.selhead, th.num .plain.selhead { gap: var(--sp2); justify-content: flex-start; }
 .selbar { display: inline-flex; align-items: center; gap: var(--sp2); color: var(--muted); font-size: var(--fs-small); }
 .setrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp3) var(--sp4); padding: var(--sp3) var(--sp4); border-bottom: 1px solid var(--border); }
 .setrow:last-child { border-bottom: 0; }
@@ -273,6 +276,9 @@ tbody tr.fresh.conflict td:first-child { box-shadow: inset 3px 0 0 var(--wait-fg
 .legend i.diff { background: var(--wait-fg); }
 .editgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp2) var(--sp4); max-height: 60vh; overflow: auto; }
 details.advanced > summary { cursor: pointer; list-style: none; }
+details.advanced:not([open]) > summary { padding-bottom: var(--sp4); }
+.delsel { margin-left: auto; }
+.pager .legend { margin-right: auto; padding: 0; }
 details.advanced > summary::before { content: "▸ "; }
 details.advanced[open] > summary::before { content: "▾ "; }
 
@@ -297,4 +303,36 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95em; 
   .overlay { position: static; background: none; }
   .dialog { position: absolute; left: 0; top: 0; width: 100%; max-height: none; border: 0; }
   .dialog .dlgact, .dialog .noprint { display: none; }
+}
+main > .mselect { display: inline-flex; align-items: center; gap: var(--sp2); color: var(--muted); font-size: var(--fs-small); }
+main > .mselect select { height: var(--ctl-sm); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-s); padding: 0 var(--sp2); }
+.tally { border-collapse: collapse; margin: var(--sp2) 0 var(--sp3); }
+.tally th { text-align: left; font-weight: 400; color: var(--muted); padding: var(--sp1) var(--sp4) var(--sp1) 0; }
+.tally td { text-align: right; font-weight: 500; padding: var(--sp1) 0; }
+.tally td.ok { color: var(--ok-fg); }
+.tally td.warn { color: var(--wait-fg); }
+tbody tr.flag-bad td { background: color-mix(in srgb, var(--bad-bg) 70%, var(--surface)); }
+tbody tr.flag-bad td:first-child { box-shadow: inset 3px 0 0 var(--bad-fg); }
+tbody tr.flag-warn td:first-child { box-shadow: inset 3px 0 0 var(--wait-fg); }
+tbody tr.flag-warn td { background: color-mix(in srgb, var(--wait-bg) 45%, var(--surface)); }
+.legend i.bad { background: var(--bad-fg); }
+
+/* Any width: a group of filter boxes wraps instead of pushing the page sideways */
+.filters label.inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp1) var(--sp2); max-width: 100%; }
+
+/* Touch screens and small windows: every control is big enough for a finger */
+@media (max-width: 760px), (pointer: coarse) {
+  button.link { padding-block: 10px; margin-block: -10px; }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .btn, select, input:not([type=checkbox]):not([type=file]), nav a { min-height: 40px; }
+  .ibtn { width: 40px; height: 40px; }
+  .day { min-width: 36px; min-height: 36px; }
+  .toolbar .search { flex: 1 1 100%; }
+  .dialog { max-width: calc(100vw - 16px); }
+}
+
+/* Very wide screens (2K, 4K): the content stays at a readable width in the middle */
+@media (min-width: 2200px) {
+  .shell { max-width: 2200px; margin-inline: auto; width: 100%; }
 }

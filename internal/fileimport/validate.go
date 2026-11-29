@@ -33,6 +33,8 @@ type Report struct {
 	// Added, Existing and Conflicts say what an import did with the rows: new rows stored, rows already stored
 	// exactly so, and stored rows that differ from the file and were marked instead of changed.
 	Added, Existing, Conflicts int
+	// Blank counts the rows of the file that hold no record: empty rows and the headings of the groups in attendance.
+	Blank int
 	// SameAs and SameAt name the earlier import when the whole file is one that was imported before: nothing is read.
 	SameAs, SameAt string
 }
@@ -52,15 +54,33 @@ func (p *problems) warnf(format string, args ...any) {
 // Validate checks the cells of a file: the first row is the header, the others are data.
 func Validate(kind store.Kind, cells [][]any, dir Directory) Report {
 	if len(cells) == 0 {
-		return Report{Errors: headerErrors(Columns(kind), nil)}
+		cells = [][]any{nil}
 	}
-	if errs := headerErrors(Columns(kind), cells[0]); len(errs) > 0 {
+	where, missing, extra := layoutOf(Required(kind), Optional(kind), cells[0])
+	if errs := headerErrors(missing); len(errs) > 0 {
 		return Report{Errors: errs}
 	}
-	if kind == store.KindOvertime {
-		return scanOvertime(cells[1:], dir)
+	rows := make([][]any, 0, len(cells)-1)
+	for _, raw := range cells[1:] {
+		rows = append(rows, rowOf(kind, where, raw))
 	}
-	return scanAttendance(cells[1:], dir)
+	var report Report
+	if kind == store.KindOvertime {
+		report = scanOvertime(rows, dir)
+	} else {
+		report = scanAttendance(rows, dir)
+	}
+	report.Warnings = append(ignoredWarning(extra), report.Warnings...)
+	return report
+}
+
+// rowOf puts a row of the file in the order the application keeps it. A department heading of the attendance
+// report (only its first cell filled) stays as it is.
+func rowOf(kind store.Kind, where layout, raw []any) []any {
+	if _, heading := groupTitle(raw); heading && kind == store.KindAttendance {
+		return raw
+	}
+	return where.remap(raw)
 }
 
 // marshal is a seam so that the failure of encoding can be tested.

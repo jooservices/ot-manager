@@ -8,6 +8,7 @@ import type { Col } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
 import type { SummaryRow } from "../types";
 import { CalcTabs } from "./CalcTabs";
+import { Kpis } from "./Kpis";
 
 /** One person's calculation added up over several months. */
 export interface PersonTotal {
@@ -86,6 +87,7 @@ export function RangeOt() {
   return (
     <>
       <Head title="Tính OT" sub="Tiền OT cộng dồn của từng nhân sự qua nhiều tháng, ví dụ một quý hoặc cả năm." />
+      <Kpis minutes={sum(rows, (r) => r.minutes)} money={sum(rows, (r) => r.money)} taxable={sum(rows, (r) => r.taxable)} taxMoney={sum(rows, (r) => r.taxMoney)} period={`trong ${chosen.split(",").filter(Boolean).length} tháng đã chọn`} />
       <CalcTabs tab="tinh-ot-nhieu-thang" />
       <section className="card">
         <div className="filters">

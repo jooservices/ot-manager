@@ -105,3 +105,19 @@ func (o *ordered) add(s string) {
 		o.items = append(o.items, s)
 	}
 }
+
+// Ticked says whether a cell holds a ticked box: a true value, a number other than 0, or a mark such as x, ✓ or "có".
+func Ticked(v any) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case float64:
+		return x != 0
+	case string:
+		return tickMarks[strings.ToLower(strings.TrimSpace(x))]
+	}
+	return false
+}
+
+// tickMarks are the texts that mean a box is ticked.
+var tickMarks = map[string]bool{"x": true, "✓": true, "✔": true, "☑": true, "true": true, "yes": true, "y": true, "có": true, "co": true, "1": true}

@@ -34,7 +34,8 @@ export interface TableProps<R> {
   /** Shows the column chooser; `hidden` lists the columns that start hidden. */
   chooser?: boolean;
   hidden?: string[];
-  toolbar?: ReactNode;
+  /** Extra buttons next to the search; a function receives the rows the table shows after its search and filters. */
+  toolbar?: ReactNode | ((view: { rows: R[]; filtered: boolean }) => ReactNode);
   rowClass?: (row: R) => string;
   /** Adds a checkbox to each row (in the first column) and one in the header that selects every filtered row. */
   select?: Selection;
@@ -42,11 +43,15 @@ export interface TableProps<R> {
   onRowClick?: (row: R) => void;
   /** Adds an export button that saves the filtered rows as a CSV file of this name (without the extension). */
   exportName?: string;
+  /** Adds the delete button for the selected rows at the right end of the toolbar; it is there from the start and gray until a row is selected. */
+  onDeleteSelected?: () => void;
+  /** A note shown at the left of the footer, next to the page size. */
+  legend?: ReactNode;
 }
 
 /** One table for the whole application: search, filter row, column chooser, sort, totals, paging. */
 export function Table<R>(props: TableProps<R>) {
-  const { id, label, cols, rows, rowKey, text, filters = [], pin = 0, pinW = [56, 96], chooser, hidden = [], toolbar, rowClass, select, onRowClick, exportName } = props;
+  const { id, label, cols, rows, rowKey, text, filters = [], pin = 0, pinW = [56, 96], chooser, hidden = [], toolbar, rowClass, select, onRowClick, exportName, onDeleteSelected, legend } = props;
   const state = tableState(id);
   const [, redraw] = useState(0);
   const update = (patch: Partial<typeof state>) => {
@@ -107,8 +112,9 @@ export function Table<R>(props: TableProps<R>) {
           <Icon name="search" />
           <input type="search" placeholder="Tìm kiếm" autoComplete="off" aria-label={`Tìm trong ${label}`} value={state.q} onChange={(e) => update({ q: e.target.value, page: 0 })} />
         </label>
-        {toolbar}
+        {typeof toolbar === "function" ? toolbar({ rows: sorted, filtered: anyFilter }) : toolbar}
         {exportName && <button className="btn" type="button" onClick={exportCsv}><Icon name="dl" />Xuất CSV</button>}
+        {select && onDeleteSelected && <button className="btn danger delsel" type="button" disabled={select.selected.size === 0} onClick={onDeleteSelected}><Icon name="del" />Xóa đã chọn ({select.selected.size})</button>}
         {chooser && (
           <div className="menu-wrap" ref={menu}>
             <button className="btn" type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
@@ -233,6 +239,7 @@ export function Table<R>(props: TableProps<R>) {
         {sorted.length === 0 && <div className="empty">Không có dòng nào.</div>}
       </div>
       <div className="pager">
+        {legend && <span className="legend">{legend}</span>}
         <label>
           Số dòng mỗi trang{" "}
           <select aria-label="Số dòng mỗi trang" value={state.size} onChange={(e) => update({ size: Number(e.target.value), page: 0 })}>

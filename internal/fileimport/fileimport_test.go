@@ -58,31 +58,61 @@ func contains(t *testing.T, got []string, want string) {
 }
 
 func TestColumnCounts(t *testing.T) {
-	testkit.Eq(t, "ot", len(Columns(store.KindOvertime)), 14)
+	testkit.Eq(t, "ot", len(Columns(store.KindOvertime)), 15)
+	testkit.Eq(t, "ot required", len(Required(store.KindOvertime)), 14)
+	testkit.Eq(t, "attendance optional", len(Optional(store.KindAttendance)), 0)
 	testkit.Eq(t, "attendance", len(Columns(store.KindAttendance)), 54)
 }
 
-func TestHeaderMustMatchExactly(t *testing.T) {
+func TestAMissingColumnIsRefused(t *testing.T) {
 	short := Validate(store.KindOvertime, [][]any{header(store.KindOvertime)[:13]}, dir)
-	contains(t, short.Errors, "File có 13 cột, cần đúng 14 cột.")
 	contains(t, short.Errors, "Thiếu 1 cột: Người Duyệt.")
-	wrong := header(store.KindOvertime)
-	wrong[13] = "Cột lạ"
-	r := Validate(store.KindOvertime, [][]any{wrong}, dir)
-	contains(t, r.Errors, "Có 1 cột lạ: Cột lạ.")
-	testkit.Eq(t, "no rows", len(r.Rows), 0)
+	testkit.Eq(t, "no rows", len(short.Rows), 0)
 }
 
-func TestHeaderOrderIsChecked(t *testing.T) {
-	h := header(store.KindOvertime)
-	h[1], h[2] = h[2], h[1]
-	r := Validate(store.KindOvertime, [][]any{h}, dir)
-	contains(t, r.Errors, "Sai thứ tự cột: cột 2 phải là “Họ và Tên” nhưng là “Trạng thái”")
+func TestExtraColumnsAndAnyOrderAreAccepted(t *testing.T) {
+	h := header(store.KindOvertime)[:14]
+	h[1], h[2] = h[2], h[1] // "Trạng thái" before "Họ và Tên"
+	h = append(h, "Cột lạ", "")
+	row := make([]any, 16)
+	row[1], row[2], row[OTDate], row[OTStart], row[OTEnd] = Approved, "Đặng Thu Hoa", 46204.0, 0.75, 0.875
+	row[14] = "thừa"
+	r := Validate(store.KindOvertime, [][]any{h, row}, dir)
+	testkit.Eq(t, "errors", len(r.Errors), 0)
+	contains(t, r.Warnings, "Bỏ qua 1 cột không dùng: Cột lạ.")
+	testkit.Eq(t, "read by name", [2]any{r.Rows[0].Cells[OTName], r.Rows[0].Cells[OTStatus]}, [2]any{"Đặng Thu Hoa", Approved})
+	testkit.Eq(t, "the extra column is not the optional one", r.Rows[0].Cells[OTNoClock], any(""))
+}
+
+func TestTheOptionalNoClockColumnIsKept(t *testing.T) {
+	h := append(header(store.KindOvertime)[:14], "OT không chấm công")
+	row := good("Đặng Thu Hoa", 46204.0)
+	row = append(row, "x")
+	r := Validate(store.KindOvertime, [][]any{h, row}, dir)
+	testkit.Eq(t, "errors", len(r.Errors), 0)
+	testkit.Eq(t, "ticked", Ticked(r.Rows[0].Cells[OTNoClock]), true)
+	testkit.Eq(t, "cells", len(r.Rows[0].Cells), 15)
+}
+
+func TestTicked(t *testing.T) {
+	for _, v := range []any{true, 1.0, " X ", "✓", "Có", "true", "1"} {
+		testkit.Eq(t, "ticked", Ticked(v), true)
+	}
+	for _, v := range []any{false, 0.0, "", "không", nil, "no"} {
+		testkit.Eq(t, "not ticked", Ticked(v), false)
+	}
+}
+
+func TestAnAttendanceHeadingStaysWhereItIs(t *testing.T) {
+	h := header(store.KindAttendance)
+	r := Validate(store.KindAttendance, [][]any{h, {"Phòng Bảo trì"}, attRow("BTR001", 46204.0, 0.3, 0.7)}, dir)
+	testkit.Eq(t, "errors", len(r.Errors), 0)
+	testkit.Eq(t, "group", strings.Join(r.Groups, ","), "Phòng Bảo trì")
 }
 
 func TestEmptyFileHasNoHeader(t *testing.T) {
 	r := Validate(store.KindAttendance, nil, dir)
-	contains(t, r.Errors, "File có 0 cột, cần đúng 54 cột.")
+	contains(t, r.Errors, "Thiếu 54 cột")
 }
 
 func TestLongListsAreCut(t *testing.T) {
@@ -97,7 +127,7 @@ func TestOvertimeValidRowsKeepTheirMonth(t *testing.T) {
 	testkit.Eq(t, "rows", len(r.Rows), 2)
 	testkit.Eq(t, "month 1", r.Rows[0].Month, 202607)
 	testkit.Eq(t, "month 2", r.Rows[1].Month, 202608)
-	testkit.Eq(t, "cells", len(r.Rows[0].Cells), 14)
+	testkit.Eq(t, "cells", len(r.Rows[0].Cells), 15)
 }
 
 func TestOvertimeRowErrors(t *testing.T) {
@@ -229,18 +259,6 @@ func TestRegistrationWithoutAnEndIsReportedOnce(t *testing.T) {
 	testkit.Eq(t, "warnings", len(r.Warnings), 0)
 }
 
-func TestDuplicatedColumnIsACountError(t *testing.T) {
-	h := append(header(store.KindOvertime), "Họ và Tên")
-	r := Validate(store.KindOvertime, [][]any{h}, dir)
-	testkit.Eq(t, "errors", len(r.Errors), 1)
-	contains(t, r.Errors, "File có 15 cột, cần đúng 14 cột.")
-}
-
-func TestExtraColumnAloneIsReported(t *testing.T) {
-	h := append(header(store.KindOvertime), "Cột lạ")
-	contains(t, Validate(store.KindOvertime, [][]any{h}, dir).Errors, "Có 1 cột lạ: Cột lạ.")
-}
-
 func TestAnUnknownNameIsListedOnce(t *testing.T) {
 	r := overtime(good("Người Lạ", 46204.0), good("Người Lạ", 46206.0))
 	contains(t, r.Warnings, "1 tên không có trong Nhân sự: Người Lạ.")
@@ -306,4 +324,25 @@ func TestAReportGivesItsCellsAndAStoredRowItsMonth(t *testing.T) {
 	testkit.Eq(t, "attendance", m, 202608)
 	_, err := MonthOf(store.KindOvertime, "{")
 	testkit.Fails(t, "bad json", err)
+}
+
+func TestRowsThatHoldNoRecordAreCounted(t *testing.T) {
+	r := overtime(good("An", 46204.0), []any{}, good("Bình", 46204.0), []any{"", ""})
+	testkit.Eq(t, "overtime", [2]int{len(r.Rows), r.Blank}, [2]int{2, 2})
+	cells := [][]any{header(store.KindAttendance), {"BẢO TRÌ (Tổng số records: 2)"}, attRow("BTR001", 46204.0, 0.3, 0.7), {}, attRow("BTR002", 46204.0, 0.3, 0.7)}
+	a := Validate(store.KindAttendance, cells, Directory{})
+	testkit.Eq(t, "attendance", [2]int{len(a.Rows), a.Blank}, [2]int{2, 2})
+}
+
+func TestAnOvertimeRowWithOnlyItsFirstCellIsStillARow(t *testing.T) {
+	r := Validate(store.KindOvertime, [][]any{header(store.KindOvertime), {1.0}}, dir)
+	contains(t, r.Errors, "Dòng 2: thiếu Họ và Tên.")
+}
+
+func TestWhenAColumnIsRepeatedTheFirstOneIsUsed(t *testing.T) {
+	h := append(header(store.KindOvertime), "Họ và Tên")
+	row := append(good("Đặng Thu Hoa", 46204.0), "", "Người Lạ")
+	r := Validate(store.KindOvertime, [][]any{h, row}, dir)
+	testkit.Eq(t, "errors", len(r.Errors), 0)
+	testkit.Eq(t, "name", r.Rows[0].Cells[OTName], any("Đặng Thu Hoa"))
 }

@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to OT Manager are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-11-30
+
+First release.
+
+### Added
+- Import of approved overtime registrations and attendance exports (`.xls`, `.xlsx`, `.xlsm`, `.xlsb`), validated in the browser and again by the server; imports are cumulative, fingerprinted by file hash (the same file is not imported twice), grouped in batches that can be undone or deleted, and conflicts between files are marked for the user to resolve.
+- Overtime pay and taxable overtime per person, per department and across months, with daily, monthly and yearly caps counted in time order, rest days by department and public holidays; every figure opens its explanation; rows that need attention are highlighted and can be filtered; Excel export follows the filters in use.
+- People, departments (weekly rest days and keys), public holidays (with links to their legal source), configurable overtime rules, and Excel templates for the three import screens.
+- Activity log of every change, backup and restore of the data (older backups are migrated), automatic backups kept next to the data, sample data and reset.
+- Version shown at the top of every screen and one-click update from GitHub releases: the package for the system is downloaded, checked against `SHA256SUMS`, replaced and restarted without touching the data.
+- Daily overtime cap of ordinary days per department (default 4.75 h, Bảo trì 4 h), an hour registered twice is paid once, and the optional "OT không chấm công" column pays the registered hours without attendance.
+- Files with extra columns or a different column order are accepted; only a missing column is refused.
+- Dark and light themes, a layout that adapts from phones to 4K screens, and a start prompt that must be confirmed before the application is used.
+- Packages for Windows, macOS and Linux (Intel/AMD and ARM) with `SHA256SUMS`.
+
+### Fixed
+- The top bar of the page no longer grows with the height of the window on narrow screens.
+- The header checkbox of every table lines up with the checkboxes of its rows.
+- The reset confirmation shows a refresh icon instead of a bin.
+
+[0.1.0]: https://github.com/jooservices/ot-manager/releases/tag/v0.1.0

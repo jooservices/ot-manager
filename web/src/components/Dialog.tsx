@@ -1,4 +1,4 @@
-import { Icon } from "../icons";
+import { Icon, type IconName } from "../icons";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 
 export interface DialogProps {
@@ -10,6 +10,8 @@ export interface DialogProps {
   submit?: string;
   cancel?: string;
   danger?: boolean;
+  /** The icon of the submit button; the bin for a dangerous action and a tick otherwise, unless given. */
+  icon?: IconName;
   wide?: boolean;
   hideCancel?: boolean;
   /** A second action on the left, usually "Xóa". */
@@ -17,7 +19,7 @@ export interface DialogProps {
 }
 
 /** The one dialog of the application: title, fields, an error line and the actions. */
-export function Dialog({ title, children, onSubmit, onClose, submit = "Lưu", cancel = "Hủy", danger, wide, hideCancel, extra }: DialogProps) {
+export function Dialog({ title, children, onSubmit, onClose, submit = "Lưu", cancel = "Hủy", danger, icon, wide, hideCancel, extra }: DialogProps) {
   const [error, setError] = useState("");
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -45,7 +47,7 @@ export function Dialog({ title, children, onSubmit, onClose, submit = "Lưu", ca
             </>
           )}
           {!hideCancel && <button type="button" className="btn" onClick={onClose}><Icon name="close" />{cancel}</button>}
-          <button type="submit" className={`btn ${danger ? "danger" : "primary"}`}><Icon name={danger ? "del" : "check"} />{submit}</button>
+          <button type="submit" className={`btn ${danger ? "danger" : "primary"}`}><Icon name={icon ?? (danger ? "del" : "check")} />{submit}</button>
         </div>
       </form>
     </div>
@@ -53,9 +55,9 @@ export function Dialog({ title, children, onSubmit, onClose, submit = "Lưu", ca
 }
 
 /** Asks before something that cannot be undone. */
-export function Confirm({ title, children, onYes, onClose, label = "Xóa" }: { title: string; children: ReactNode; onYes: () => void; onClose: () => void; label?: string }) {
+export function Confirm({ title, children, onYes, onClose, label = "Xóa", icon }: { title: string; children: ReactNode; onYes: () => void; onClose: () => void; label?: string; icon?: IconName }) {
   return (
-    <Dialog title={title} submit={label} danger onClose={onClose} onSubmit={() => { onYes(); return ""; }}>
+    <Dialog title={title} submit={label} danger icon={icon} onClose={onClose} onSubmit={() => { onYes(); return ""; }}>
       <p>{children}</p>
     </Dialog>
   );

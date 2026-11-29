@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { Icon } from "../icons";
 import { Busy, Confirm, Dialog, Findings, Notice, Toast } from "./Dialog";
 
 describe("Dialog", () => {
@@ -107,5 +108,24 @@ describe("Findings", () => {
     render(<Findings items={["x"]} kind="bad" title="Lỗi" />);
     expect(screen.getByText("x")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Xem tất cả/ })).toBeNull();
+  });
+});
+
+const pathOf = (name: Parameters<typeof Icon>[0]["name"]): string => {
+  const { container } = render(<Icon name={name} />);
+  return container.querySelector("path")?.getAttribute("d") ?? "";
+};
+
+describe("the icon of the button that confirms", () => {
+  it("is the bin for a deletion, a tick for a save, and the one given when the action is another", () => {
+    const iconOf = (ui: React.ReactElement) => {
+      const { unmount } = render(ui);
+      const d = screen.getByRole("button", { name: /^(Xóa|Lưu|Đặt lại)$/ }).querySelector("path")?.getAttribute("d");
+      unmount();
+      return d;
+    };
+    expect(iconOf(<Confirm title="t" onYes={vi.fn()} onClose={vi.fn()}>x</Confirm>)).toBe(pathOf("del"));
+    expect(iconOf(<Confirm title="t" label="Đặt lại" icon="refresh" onYes={vi.fn()} onClose={vi.fn()}>x</Confirm>)).toBe(pathOf("refresh"));
+    expect(iconOf(<Dialog title="t" onSubmit={() => ""} onClose={vi.fn()}>x</Dialog>)).toBe(pathOf("check"));
   });
 });

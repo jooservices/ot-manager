@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/store"
@@ -68,6 +69,20 @@ func monthParam(r *http.Request) (int, error) {
 		return 0, errBadRequest
 	}
 	return m, nil
+}
+
+// employeeFilter reads ?emp=1,2,3: the employees the person filtered to. Absent means everyone; present but empty means nobody.
+func employeeFilter(r *http.Request) (map[int64]bool, bool) {
+	if !r.URL.Query().Has("emp") {
+		return nil, false
+	}
+	ids := map[int64]bool{}
+	for _, part := range strings.Split(r.URL.Query().Get("emp"), ",") {
+		if id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64); err == nil {
+			ids[id] = true
+		}
+	}
+	return ids, true
 }
 
 // decodeRows turns stored rows into their cells.

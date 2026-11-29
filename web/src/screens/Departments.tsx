@@ -4,6 +4,7 @@ import { ChangeNotice } from "../components/ChangeNotice";
 import { RowActions } from "../components/RowActions";
 import { Head, Table } from "../components/Table";
 import { Icon } from "../icons";
+import { DecimalInput } from "../components/DecimalInput";
 import { api } from "../lib/api";
 import { go } from "../lib/route";
 import type { Col, Filter } from "../lib/tableLogic";
@@ -28,6 +29,7 @@ export function DepartmentDialog({ department, prefill, onClose }: { department:
   const [touched, setTouched] = useState(false);
   const [satOff, setSatOff] = useState(department?.satOff ?? false);
   const [sunOff, setSunOff] = useState(department?.sunOff ?? true);
+  const [capHours, setCapHours] = useState(department?.ordinaryCap ? department.ordinaryCap / 60 : NaN);
 
   const typeName = (value: string) => {
     setName(value);
@@ -37,8 +39,9 @@ export function DepartmentDialog({ department, prefill, onClose }: { department:
     const k = key.trim().toUpperCase();
     if (name.trim() === "") return "Nhập tên phòng.";
     if (!/^[A-Z]{3,4}$/.test(k)) return "Key phải gồm 3 đến 4 chữ cái.";
+    if (!Number.isNaN(capHours) && (capHours < 0.25 || capHours > 24)) return "Giới hạn OT ngày thường phải từ 0,25 đến 24 giờ, hoặc để trống để dùng mặc định.";
     const error = await app.run("Đang lưu…", async () => {
-      const input = { name, key: k, satOff, sunOff };
+      const input = { name, key: k, satOff, sunOff, ordinaryCap: Number.isNaN(capHours) ? 0 : Math.round(capHours * 60) };
       if (department) await api.updateDepartment(department.id, input);
       else await api.createDepartment(input);
       await app.reload();
@@ -61,6 +64,11 @@ export function DepartmentDialog({ department, prefill, onClose }: { department:
         <label className="chk"><input type="checkbox" checked={satOff} onChange={(e) => setSatOff(e.target.checked)} /> Thứ Bảy</label>
         <label className="chk"><input type="checkbox" checked={sunOff} onChange={(e) => setSunOff(e.target.checked)} /> Chủ nhật</label>
       </fieldset>
+      <label className="fld">
+        Giới hạn OT ngày thường mỗi ngày (giờ)
+        <DecimalInput value={capHours} onChange={setCapHours} label="Giới hạn OT ngày thường (giờ)" />
+        <small>Để trống để dùng mặc định chung ở Quy tắc OT (ví dụ phòng Bảo trì: 4).</small>
+      </label>
     </Dialog>
   );
 }
@@ -75,6 +83,7 @@ export function Departments() {
     { label: "Key", sort: (d) => d.key, cell: (d) => <b>{d.key}</b> },
     { label: "Tên phòng", sort: (d) => d.name, cell: (d) => d.name },
     { label: "Ngày nghỉ", sort: (d) => `${d.satOff ? 1 : 0}${d.sunOff ? 1 : 0}`, cell: restChips },
+    { label: "Giới hạn OT ngày thường", cls: "num", sort: (d) => d.ordinaryCap, cell: (d) => (d.ordinaryCap ? `${String(d.ordinaryCap / 60).replace(".", ",")} giờ` : "Mặc định") },
     {
       label: "Số nhân sự", cls: "num", sort: (d) => d.people,
       cell: (d) => (d.people ? <button className="link plain" type="button" onClick={() => go("nhan-su", { dept: String(d.id) })}>{d.people}</button> : "0"),
@@ -99,10 +108,9 @@ export function Departments() {
       <section className="card">
         <Table
           id="phong-ban" label="Phòng ban" cols={cols} rows={rows} rowKey={(d) => String(d.id)} text={(d) => `${d.key} ${d.name}`} filters={filters} pin={3}
-          select={{ selected: deletion.selected, onChange: deletion.setSelected }}
+          select={{ selected: deletion.selected, onChange: deletion.setSelected }} onDeleteSelected={() => deletion.ask(chosen)}
           toolbar={(<>
             <button className="btn primary" type="button" onClick={() => setEditing("new")}><Icon name="add" />Thêm phòng</button>
-            {chosen.length > 0 && <button className="btn danger" type="button" onClick={() => deletion.ask(chosen)}><Icon name="del" />Xóa đã chọn ({chosen.length})</button>}
           </>)}
         />
       </section>

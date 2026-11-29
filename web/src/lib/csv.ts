@@ -13,3 +13,13 @@ export function saveText(name: string, text: string, type = "text/csv;charset=ut
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** Offers bytes to the person as a file to save. */
+export function saveBytes(name: string, bytes: Uint8Array, type: string): void {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}

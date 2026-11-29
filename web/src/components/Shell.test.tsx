@@ -37,30 +37,11 @@ describe("Shell", () => {
     expect(screen.getByText(/Made by ciu bự for Zú lép/)).toBeVisible();
   });
 
-  it("offers the month on the screens that depend on it", async () => {
+  it("keeps the month out of the bar at the top", async () => {
     stubApi();
     await open("tinh-ot-chi-tiet");
-    expect(screen.getByRole("combobox", { name: "Tháng đang xem" })).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: "Tháng đang xem" })).toBeNull();
     expect(screen.getByRole("link", { name: /Tính OT/ })).toHaveAttribute("aria-current", "page");
-  });
-
-  it("hides the month on the other screens and when there are no months", async () => {
-    stubApi();
-    const first = renderScreen(<Shell view="nhan-su" dirty={false} discard={() => undefined}><p>nội dung</p></Shell>, false);
-    await screen.findByText("nội dung");
-    expect(screen.queryByRole("combobox", { name: "Tháng đang xem" })).toBeNull();
-    first.unmount();
-    stubApi({ "GET /api/bootstrap": { body: boot({ months: [] }) } });
-    renderScreen(<Shell view="duyet-ot" dirty={false} discard={() => undefined}><p>nội dung</p></Shell>, false);
-    await screen.findByText("nội dung");
-    expect(screen.queryByRole("combobox", { name: "Tháng đang xem" })).toBeNull();
-  });
-
-  it("does not filter the file screens by month", async () => {
-    stubApi();
-    await open("duyet-ot");
-    await screen.findByRole("link", { name: /Duyệt OT/ });
-    expect(screen.queryByRole("combobox", { name: "Tháng đang xem" })).toBeNull();
   });
 
   it("cannot open the calculation while no file is loaded", async () => {
@@ -98,13 +79,6 @@ describe("Shell", () => {
     expect(screen.getByRole("button", { name: "Chuyển sang giao diện tối" })).toHaveAttribute("title", "Giao diện tối");
     await userEvent.click(screen.getByRole("button", { name: "Chuyển sang giao diện tối" }));
     expect(screen.getByRole("button", { name: "Chuyển sang giao diện sáng" })).toHaveAttribute("title", "Giao diện sáng");
-  });
-
-  it("changes the month", async () => {
-    const api = stubApi();
-    await open("tinh-ot");
-    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Tháng đang xem" }), "202607");
-    await waitFor(() => expect(api.calls).toContain("GET /api/calculation?month=202607"));
   });
 
   it("asks before leaving unsaved changes and goes on when the user agrees", async () => {

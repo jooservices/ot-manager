@@ -27,6 +27,24 @@ const reset = async (page: Page) => {
 
 test.describe.configure({ mode: "serial" });
 
+// Every test passes the question at the door, except the one about the question itself.
+test.beforeEach(async ({ page }) => page.addInitScript(() => sessionStorage.setItem("ot-manager:gate", "yes")));
+
+test("the question at the door lets the person in on Có and keeps the application closed on Không", async ({ browser }) => {
+  const closed = await (await browser.newContext()).newPage();
+  await closed.goto("/");
+  await expect(closed.getByRole("dialog", { name: "Mài có yêu tau không" })).toBeVisible();
+  await expect(closed.getByRole("heading", { name: "Quản lý OT", level: 1 })).toHaveCount(0);
+  await closed.getByRole("button", { name: "Không" }).click();
+  await expect(closed.getByText("Vậy thì không cho dùng.")).toBeVisible();
+  const open = await (await browser.newContext()).newPage();
+  await open.goto("/");
+  await open.getByRole("button", { name: "Có" }).click();
+  await expect(open.getByRole("heading", { name: "Quản lý OT", level: 1 })).toBeVisible();
+  await open.reload();
+  await expect(open.getByRole("heading", { name: "Quản lý OT", level: 1 })).toBeVisible();
+});
+
 test("starts empty, in the layout of the design, and says what to do", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Quản lý OT", level: 1 })).toBeVisible();
@@ -83,7 +101,7 @@ test("a salary typed in the table is saved", async ({ page }) => {
 
 test("a department with people cannot be deleted", async ({ page }) => {
   await page.goto("/#phong-ban");
-  await expect(page.getByRole("button", { name: "Xóa" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Xóa", exact: true })).toBeDisabled();
   await expect(page.getByText("Còn 1 nhân sự")).toBeVisible();
 });
 
@@ -92,7 +110,9 @@ test("the sample files and a file with date-and-time cells are accepted", async 
   await page.goto("/#duyet-ot");
   await page.getByLabel("Chọn file Excel").setInputFiles(join(samples, "1 DS KY OT.xls"));
   await expect(page.getByRole("dialog", { name: "Đã nhập file" })).toBeVisible();
-  await expect(page.getByText(/37 dòng trong file/)).toBeVisible();
+  const tally = page.getByRole("table", { name: "Kết quả nhập" });
+  await expect(tally.getByText("Số dòng trong file").locator("xpath=following-sibling::td")).toHaveText("37");
+  await expect(tally.getByText("Nhập thành công").locator("xpath=following-sibling::td")).toHaveText("37");
   await page.getByRole("button", { name: "Đóng" }).click();
   await expect(page.locator(".fileinfo b")).toBeVisible();
 
@@ -105,7 +125,7 @@ test("the sample files and a file with date-and-time cells are accepted", async 
   await page.getByRole("button", { name: "Nhập thêm file" }).click();
   await page.getByLabel("Chọn file Excel").setInputFiles(join(fixtures, "ds-ot-datetime.xls"));
   await expect(page.getByRole("dialog", { name: "Đã nhập file" })).toBeVisible();
-  await expect(page.getByText(/2 dòng trong file/)).toBeVisible();
+  await expect(page.getByRole("table", { name: "Kết quả nhập" }).getByText("Nhập thành công").locator("xpath=following-sibling::td")).toHaveText("2");
   await page.getByRole("button", { name: "Đóng" }).click();
 });
 
@@ -117,7 +137,7 @@ test("a wrong file is refused with the reason", async ({ page }) => {
   await page.goto("/#cham-cong");
   await page.getByLabel("Chọn file Excel").setInputFiles(join(samples, "1 DS KY OT.xls"));
   await expect(page.getByRole("dialog", { name: "Không thể xử lý file" })).toBeVisible();
-  await expect(page.getByText(/cần đúng 54 cột/)).toBeVisible();
+  await expect(page.getByText(/Thiếu 53 cột/)).toBeVisible();
 });
 
 test("an import adds to what is stored and marks the rows the file wanted to change", async ({ page }) => {
@@ -133,9 +153,12 @@ test("an import adds to what is stored and marks the rows the file wanted to cha
   const changed = XLSX.write(book, { type: "buffer", bookType: "biff8" }) as Buffer;
   await page.getByLabel("Chọn file Excel").setInputFiles({ name: "1 DS KY OT - sua.xls", mimeType: "application/vnd.ms-excel", buffer: changed });
   const done = page.getByRole("dialog", { name: "Đã nhập file" });
-  await expect(done.getByText("0 dòng mới · 36 dòng đã có đúng như vậy, bỏ qua · 1 dòng khác dữ liệu đã có.")).toBeVisible();
+  const result = done.getByRole("table", { name: "Kết quả nhập" });
+  await expect(result.getByText("Nhập thành công").locator("xpath=following-sibling::td")).toHaveText("0");
+  await expect(result.getByText("Đã có đúng như vậy, bỏ qua").locator("xpath=following-sibling::td")).toHaveText("36");
+  await expect(result.getByText(/^Khác dữ liệu đã có/).locator("xpath=following-sibling::td")).toHaveText("1");
   await done.getByRole("button", { name: "Đóng" }).click();
-  await expect(page.getByText(/37 dòng · 14 cột/)).toBeVisible();
+  await expect(page.getByText(/37 dòng · 15 cột/)).toBeVisible();
   const compare = page.getByRole("button", { name: "So sánh với file đã nhập" });
   await expect(compare).toHaveCount(1);
   await expect(page.locator("tbody tr.conflict")).toHaveCount(1);
@@ -168,7 +191,7 @@ test("rows can be edited, deleted by selection and removed with the last import"
   await page.getByRole("button", { name: "Xóa đã chọn (2)" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByText("Đã xóa 2 dòng.")).toBeVisible();
-  await expect(page.getByText(/35 dòng · 14 cột/)).toBeVisible();
+  await expect(page.getByText(/35 dòng · 15 cột/)).toBeVisible();
   await page.getByRole("button", { name: "Xóa lần nhập vừa rồi" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByText("Đã xóa 35 dòng.")).toBeVisible();
@@ -218,8 +241,8 @@ test("importing the OT list creates the departments it names and offers to add t
   await expect(page.getByText(/Nhập file Duyệt OT “1 DS KY OT.xls”: \d+ dòng mới/).first()).toBeVisible();
   await expect(page.getByText("Thêm phòng “BẢO TRÌ” (key BTA).").first()).toBeVisible();
   await expect(page.getByText("Đặt lại dữ liệu về ban đầu.").first()).toBeVisible();
-  await page.getByRole("button", { name: "Xem chi tiết" }).first().click();
-  await expect(page.getByRole("dialog", { name: "Chi tiết thay đổi" })).toBeVisible();
+  await page.getByRole("table", { name: "Nhật ký" }).getByRole("row").nth(1).click();
+  await expect(page.getByRole("dialog", { name: "Chi tiết nhật ký" })).toBeVisible();
   await page.getByRole("button", { name: "Đóng" }).click();
 });
 
@@ -332,7 +355,8 @@ test("the column chooser lists every column of the file", async ({ page }) => {
   await page.goto("/#duyet-ot");
   await page.getByRole("button", { name: /^Cột/ }).click();
   const menu = page.getByRole("group", { name: "Chọn cột hiển thị" });
-  await expect(menu.getByRole("checkbox")).toHaveCount(17);
+  await expect(menu.getByRole("checkbox")).toHaveCount(18);
+  await menu.getByRole("checkbox").last().scrollIntoViewIfNeeded(); // the menu scrolls when it is taller than the window
   await expect(menu.getByRole("checkbox").last()).toBeInViewport();
 });
 

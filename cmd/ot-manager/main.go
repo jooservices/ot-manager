@@ -18,7 +18,7 @@ var version = "dev"
 
 func main() {
 	os.Exit(launcher.Main(launcher.Env{
-		Context: context.Background(), Args: os.Args[1:], Stdout: os.Stdout, Stderr: os.Stderr, GOOS: runtime.GOOS,
+		Context: context.Background(), Args: os.Args[1:], Stdout: os.Stdout, Stderr: os.Stderr, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, Exe: os.Executable,
 		Getenv: os.Getenv, Home: os.UserHomeDir, Version: version, Web: web.FS(),
 		Start: func(name string, args ...string) error { return exec.Command(name, args...).Start() },
 	}))

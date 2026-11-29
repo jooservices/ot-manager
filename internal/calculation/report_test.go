@@ -94,8 +94,20 @@ func TestHoursOverTheDayCapAreTaxable(t *testing.T) {
 	w.load(store.KindOvertime, rowOf(jul, otCells("Đặng Thu Hoa", fileimport.Approved, wed1Jul, hm(17, 30), hm(22, 30), "")))
 	w.load(store.KindAttendance, rowOf(jul, attCells("BTR001", wed1Jul, hm(17, 0), hm(23, 0))))
 	d := w.report(0).Details[0]
-	testkit.Eq(t, "minutes and taxable", [3]int{d.Minutes, d.DayExcess, d.Taxable}, [3]int{300, 60, 60})
+	testkit.Eq(t, "minutes and taxable", [3]int{d.Minutes, d.DayExcess, d.Taxable}, [3]int{300, 15, 15})
 	testkit.Eq(t, "bands", [2]int{d.Segments[0].Band, d.Segments[1].Band}, [2]int{1, 2})
+}
+
+func TestTheDepartmentCapReplacesTheRuleForItsPeople(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "Đặng Thu Hoa", 20_000_000)
+	d := testkit.Must(w.st.Department(ctx, w.dept)).At(t)
+	d.OrdinaryCap = 240
+	testkit.NoError(t, w.st.UpdateDepartment(ctx, d))
+	w.load(store.KindOvertime, rowOf(jul, otCells("Đặng Thu Hoa", fileimport.Approved, wed1Jul, hm(17, 30), hm(22, 30), "")))
+	w.load(store.KindAttendance, rowOf(jul, attCells("BTR001", wed1Jul, hm(17, 0), hm(23, 0))))
+	got := w.report(0).Details[0]
+	testkit.Eq(t, "minutes and taxable", [3]int{got.Minutes, got.DayExcess, got.Taxable}, [3]int{300, 60, 60})
 }
 
 func TestEmptyDataGivesAnEmptyReport(t *testing.T) {
@@ -116,4 +128,27 @@ func TestUnusableStoredRowsAreSkipped(t *testing.T) {
 		rowOf(jul, attCells("BTR001", wed1Jul, 0, 0)))
 	r := w.report(0)
 	testkit.Eq(t, "rows", [2]int{len(r.Details), len(r.Unregistered)}, [2]int{0, 0})
+}
+
+func TestOnlyKeepsTheChosenPeopleAndTheirRegistrations(t *testing.T) {
+	r := Report{
+		Summary: []SummaryRow{{EmployeeID: 1}, {EmployeeID: 2}},
+		Details: []DetailRow{{EmployeeID: 1}, {EmployeeID: 0}, {EmployeeID: 2}},
+	}
+	got := r.Only(map[int64]bool{1: true, 0: true})
+	if len(got.Summary) != 1 || len(got.Details) != 2 || got.Summary[0].EmployeeID != 1 {
+		t.Errorf("kept %+v", got)
+	}
+	if len(r.Summary) != 2 {
+		t.Error("the report itself is not changed")
+	}
+}
+
+func TestOvertimeWithoutClockingIsPaidWithoutAttendance(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "Đặng Thu Hoa", 20_000_000)
+	cells := append(otCells("Đặng Thu Hoa", fileimport.Approved, wed1Jul, hm(18, 0), hm(20, 0), ""), "x")
+	w.load(store.KindOvertime, rowOf(jul, cells))
+	d := w.report(0).Details[0]
+	testkit.Eq(t, "minutes", d.Minutes, 120)
 }

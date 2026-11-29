@@ -26,11 +26,12 @@ const (
 )
 
 type department struct {
-	Key    string `json:"key"`
-	Name   string `json:"name"`
-	SatOff bool   `json:"satOff"`
-	SunOff bool   `json:"sunOff"`
-	Seq    int    `json:"seq"` // the highest running number already used
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	SatOff      bool   `json:"satOff"`
+	SunOff      bool   `json:"sunOff"`
+	OrdinaryCap int64  `json:"ordinaryCap"`
+	Seq         int    `json:"seq"` // the highest running number already used
 }
 
 type employee struct {
@@ -113,7 +114,7 @@ func (l *loader) departments(ctx context.Context) error {
 		if slices.ContainsFunc(existing, func(e store.Department) bool { return e.Key == d.Key || strings.EqualFold(e.Name, d.Name) }) {
 			continue
 		}
-		id, err := l.st.CreateDepartment(ctx, store.Department{Key: d.Key, Name: d.Name, SatOff: d.SatOff, SunOff: d.SunOff})
+		id, err := l.st.CreateDepartment(ctx, store.Department{Key: d.Key, Name: d.Name, SatOff: d.SatOff, SunOff: d.SunOff, OrdinaryCap: d.OrdinaryCap})
 		if err != nil {
 			return err
 		}

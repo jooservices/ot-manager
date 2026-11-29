@@ -10,7 +10,7 @@ func TestDefaultRulesAreValid(t *testing.T) {
 	if err := r.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if r.DayCap[Ordinary] != 240 || r.DayCap[RestDay] != 720 || r.DayCap[Holiday] != 720 || r.MonthCap != 2400 || r.YearCap != 12000 {
+	if r.DayCap[Ordinary] != 285 || r.DayCap[RestDay] != 720 || r.DayCap[Holiday] != 720 || r.MonthCap != 2400 || r.YearCap != 12000 {
 		t.Fatalf("caps = %+v", r)
 	}
 }

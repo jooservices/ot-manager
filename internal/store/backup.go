@@ -121,7 +121,7 @@ func (s *Store) hashQuery(ctx context.Context, h hash.Hash, query string) error 
 		pointers[i] = &values[i]
 	}
 	for rows.Next() {
-		_ = rows.Scan(pointers...) // scanning into any never fails
+		_ = rows.Scan(pointers...)              // scanning into any never fails
 		_, _ = fmt.Fprintf(h, "%v\x1f", values) // a hash never fails to write
 	}
 	return rows.Err()

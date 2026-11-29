@@ -240,12 +240,12 @@ func TestFullDateTimesCountOnlyTheirTimeOfDay(t *testing.T) {
 	testkit.Eq(t, "minutes", w.report(0).Details[0].Minutes, 120)
 }
 
-func TestWithoutBothFilesThereIsNothingToCalculate(t *testing.T) {
+func TestWithoutRegistrationsThereIsNothingToCalculate(t *testing.T) {
 	w := newWorld(t)
 	w.hire("BTR001", "An", 20_000_000)
 	w.load(store.KindOvertime, approved("An", wed1Jul, hm(17, 30), hm(19, 30)))
 	onlyOT := w.report(0)
-	testkit.Eq(t, "only the OT file", [3]int{onlyOT.Month, len(onlyOT.Summary), len(onlyOT.Details)}, [3]int{0, 0, 0})
+	testkit.Eq(t, "only the OT file: nothing is paid without attendance", [3]int{onlyOT.Month, len(onlyOT.Details), onlyOT.Details[0].Minutes}, [3]int{202607, 1, 0})
 	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(20, 0)))
 	testkit.Eq(t, "both files", len(w.report(0).Summary), 1)
 	testkit.NoError(t, w.st.DeleteFile(ctx, store.KindOvertime))

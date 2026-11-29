@@ -44,7 +44,7 @@ var ErrInvalid = errors.New("invalid rules")
 // Default returns the statutory defaults.
 func Default() Settings {
 	return Settings{
-		DayCapHours:   DayTypes[float64]{Ordinary: 4, Rest: 12, Holiday: 12},
+		DayCapHours:   DayTypes[float64]{Ordinary: 4.75, Rest: 12, Holiday: 12},
 		MonthCapHours: 40,
 		YearCapHours:  200,
 		StandardHours: 200,

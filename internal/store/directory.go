@@ -16,6 +16,8 @@ type Department struct {
 	SatOff bool   `json:"satOff"`
 	SunOff bool   `json:"sunOff"`
 	Seq    int64  `json:"seq"`
+	// OrdinaryCap is the daily cap on overtime of an ordinary day in minutes for this department; 0 uses the rule.
+	OrdinaryCap int64 `json:"ordinaryCap"`
 }
 
 // Employee is a person. Code is empty until the person has a department; Hourly is 0 when the pay per hour is derived from Salary.
@@ -44,7 +46,7 @@ func b2i(b bool) int64 {
 }
 
 func department(d sqlcgen.Department) Department {
-	return Department{ID: d.ID, Key: d.Key, Name: d.Name, SatOff: d.SatOff == 1, SunOff: d.SunOff == 1, Seq: d.Seq}
+	return Department{ID: d.ID, Key: d.Key, Name: d.Name, SatOff: d.SatOff == 1, SunOff: d.SunOff == 1, Seq: d.Seq, OrdinaryCap: d.OrdinaryCap}
 }
 
 // Departments lists every department by id.
@@ -65,13 +67,13 @@ func (s *Store) Department(ctx context.Context, id int64) (Department, error) {
 
 // CreateDepartment adds a department and returns its id. The key and the name must be unique.
 func (s *Store) CreateDepartment(ctx context.Context, d Department) (int64, error) {
-	id, err := s.q.InsertDepartment(ctx, sqlcgen.InsertDepartmentParams{Key: d.Key, Name: d.Name, SatOff: b2i(d.SatOff), SunOff: b2i(d.SunOff)})
+	id, err := s.q.InsertDepartment(ctx, sqlcgen.InsertDepartmentParams{Key: d.Key, Name: d.Name, SatOff: b2i(d.SatOff), SunOff: b2i(d.SunOff), OrdinaryCap: d.OrdinaryCap})
 	return id, translate(err)
 }
 
-// UpdateDepartment changes the name and the rest days; the key never changes.
+// UpdateDepartment changes the name, the rest days and the overtime cap; the key never changes.
 func (s *Store) UpdateDepartment(ctx context.Context, d Department) error {
-	return affected(s.q.UpdateDepartment(ctx, sqlcgen.UpdateDepartmentParams{Name: d.Name, SatOff: b2i(d.SatOff), SunOff: b2i(d.SunOff), ID: d.ID}))
+	return affected(s.q.UpdateDepartment(ctx, sqlcgen.UpdateDepartmentParams{Name: d.Name, SatOff: b2i(d.SatOff), SunOff: b2i(d.SunOff), OrdinaryCap: d.OrdinaryCap, ID: d.ID}))
 }
 
 // NextDepartmentSeq returns the next running number of the department. A number is never reused.

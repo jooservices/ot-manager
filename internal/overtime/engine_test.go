@@ -37,7 +37,14 @@ func calc(t *testing.T, s scenario) []RegResult {
 	return Calculate(s.input(t)).Registrations
 }
 
-func defaults(rate float64) scenario { return scenario{rules: DefaultRules(), workers: worker(rate)} }
+// fourHours is the default rules with the 4 hour ordinary-day cap the scenarios below were written for.
+func fourHours() Rules {
+	r := DefaultRules()
+	r.DayCap[Ordinary] = 4 * 60
+	return r
+}
+
+func defaults(rate float64) scenario { return scenario{rules: fourHours(), workers: worker(rate)} }
 
 func TestStatuses(t *testing.T) {
 	s := defaults(6000)
@@ -146,4 +153,38 @@ func TestMoneyIsRoundedPerSegmentAndTaxMoneySeparately(t *testing.T) {
 	s.att = []Attendance{present(t, "2026-11-04T08:00", "2026-11-04T19:00")}
 	// raw 1.5 + 1.5 = 3.0 -> 3; taxable raw 1.5 -> 2 (half rounds away from zero)
 	expect(t, "money, tax money, taxable", [3]int64{calc(t, s)[0].Money, calc(t, s)[0].TaxMoney, int64(calc(t, s)[0].Taxable)}, [3]int64{3, 2, 1})
+}
+
+func TestTheDailyCapOfOrdinaryDaysFollowsTheDepartment(t *testing.T) {
+	run := func(cap int) RegResult {
+		s := scenario{rules: DefaultRules(), workers: []Worker{{ID: 1, SunOff: true, Rate: 6000, OrdinaryCap: cap}}}
+		s.regs = []Registration{approved(t, 1, "2026-11-04T17:00", "2026-11-04T22:00")}
+		s.att = []Attendance{present(t, "2026-11-04T08:00", "2026-11-04T22:00")}
+		return calc(t, s)[0]
+	}
+	expect(t, "other departments: 4.75 hours", [2]int{run(0).Minutes, run(0).Taxable}, [2]int{300, 15})
+	expect(t, "maintenance: 4 hours", [2]int{run(240).Minutes, run(240).Taxable}, [2]int{300, 60})
+}
+
+func TestAnHourRegisteredTwiceIsPaidOnce(t *testing.T) {
+	s := defaults(6000)
+	s.regs = []Registration{
+		approved(t, 1, "2026-11-04T17:00", "2026-11-04T19:00"),
+		approved(t, 2, "2026-11-04T18:00", "2026-11-04T20:00"),
+	}
+	s.att = []Attendance{present(t, "2026-11-04T08:00", "2026-11-04T21:00")}
+	got := calc(t, s)
+	expect(t, "minutes of each registration", [2]int{got[0].Minutes, got[1].Minutes}, [2]int{120, 60})
+}
+
+func TestOvertimeWithoutClockingPaysTheRegisteredHours(t *testing.T) {
+	s := defaults(6000)
+	reg := approved(t, 1, "2026-11-04T17:00", "2026-11-04T19:00")
+	reg.NoClock = true
+	s.regs = []Registration{reg}
+	got := calc(t, s)
+	expect(t, "no attendance at all", [2]any{got[0].Status, got[0].Minutes}, [2]any{Paid, 120})
+	s.att = []Attendance{present(t, "2026-11-04T08:00", "2026-11-04T17:30")}
+	got = calc(t, s)
+	expect(t, "attendance shorter than the registration", got[0].Minutes, 120)
 }

@@ -106,8 +106,8 @@ export function Data() {
           <button className="btn" type="button" onClick={() => setQuit("ask")}><Icon name="power" />Thoát ứng dụng</button>
         </div>
       </section>
-      {asking && <Confirm title="Đặt lại dữ liệu" label="Đặt lại" onClose={() => setAsking(false)} onYes={() => void reset()}>Bạn đã có thay đổi so với dữ liệu mẫu hoặc dữ liệu ban đầu. Đặt lại sẽ xóa tất cả. Thao tác này không hoàn tác.</Confirm>}
-      {quit === "ask" && <Confirm title="Thoát ứng dụng" label="Thoát" onClose={() => setQuit(null)} onYes={() => void stop()}>Ứng dụng sẽ dừng. Chạy lại file OT Manager để dùng tiếp.</Confirm>}
+      {asking && <Confirm title="Đặt lại dữ liệu" label="Đặt lại" icon="refresh" onClose={() => setAsking(false)} onYes={() => void reset()}>Bạn đã có thay đổi so với dữ liệu mẫu hoặc dữ liệu ban đầu. Đặt lại sẽ xóa tất cả. Thao tác này không hoàn tác.</Confirm>}
+      {quit === "ask" && <Confirm title="Thoát ứng dụng" label="Thoát" icon="power" onClose={() => setQuit(null)} onYes={() => void stop()}>Ứng dụng sẽ dừng. Chạy lại file OT Manager để dùng tiếp.</Confirm>}
       {quit === "done" && <div className="overlay"><div className="dialog" role="dialog" aria-labelledby="dlgT"><h3 id="dlgT">Đã thoát</h3><p>OT Manager đã dừng. Có thể đóng tab này.</p></div></div>}
     </>
   );

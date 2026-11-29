@@ -27,8 +27,8 @@ describe("Departments", () => {
 
   it("shows every combination of rest days", async () => {
     const depts = [
-      { id: 1, key: "AAA", name: "A", satOff: true, sunOff: true, seq: 0, people: 0 },
-      { id: 2, key: "BBB", name: "B", satOff: false, sunOff: false, seq: 0, people: 0 },
+      { id: 1, key: "AAA", name: "A", satOff: true, sunOff: true, seq: 0, ordinaryCap: 0, people: 0 },
+      { id: 2, key: "BBB", name: "B", satOff: false, sunOff: false, seq: 0, ordinaryCap: 0, people: 0 },
     ];
     stubApi({ "GET /api/bootstrap": { body: boot({ departments: depts }) } });
     renderScreen(<Departments />);
@@ -74,7 +74,7 @@ describe("Departments", () => {
     await userEvent.click(dialog().getByRole("checkbox", { name: "Chủ nhật" }));
     await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(api.calls).toContain("POST /api/departments"));
-    expect(api.bodies[api.calls.indexOf("POST /api/departments")]).toEqual({ name: "Phòng Kế toán", key: "KTO", satOff: true, sunOff: false });
+    expect(api.bodies[api.calls.indexOf("POST /api/departments")]).toEqual({ name: "Phòng Kế toán", key: "KTO", satOff: true, sunOff: false, ordinaryCap: 0 });
     expect(await screen.findByText("Đã lưu Phòng Kế toán.")).toBeVisible();
   });
 
@@ -113,6 +113,35 @@ describe("Departments", () => {
     await userEvent.type(dialog().getByLabelText("Tên phòng"), "Kho");
     await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
     expect(await screen.findByText("Key phải gồm 3 đến 4 chữ cái.")).toBeVisible();
+  });
+
+  it("keeps the daily cap of ordinary days the department already has and can change it", async () => {
+    const api = stubApi({ "PUT /api/departments/1": { body: { id: 1 } } });
+    await open();
+    expect(screen.getByText("4 giờ")).toBeVisible();
+    await userEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0] as HTMLElement);
+    const cap = dialog().getByLabelText("Giới hạn OT ngày thường (giờ)");
+    expect(cap).toHaveValue("4");
+    await userEvent.clear(cap);
+    await userEvent.type(cap, "4,75");
+    await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.calls).toContain("PUT /api/departments/1"));
+    expect(api.bodies[api.calls.indexOf("PUT /api/departments/1")]).toMatchObject({ ordinaryCap: 285 });
+  });
+
+  it("uses the company rule when the cap is left empty and refuses an impossible one", async () => {
+    const api = stubApi({ "PUT /api/departments/1": { body: { id: 1 } } });
+    await open();
+    await userEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0] as HTMLElement);
+    const cap = dialog().getByLabelText("Giới hạn OT ngày thường (giờ)");
+    await userEvent.clear(cap);
+    await userEvent.type(cap, "30");
+    await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
+    expect(await screen.findByText(/phải từ 0,25 đến 24 giờ/)).toBeVisible();
+    await userEvent.clear(cap);
+    await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.calls).toContain("PUT /api/departments/1"));
+    expect(api.bodies[api.calls.indexOf("PUT /api/departments/1")]).toMatchObject({ ordinaryCap: 0 });
   });
 
   it("shows the server's message", async () => {

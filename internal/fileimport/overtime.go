@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/jooservices/ot-manager/internal/store"
 	"github.com/jooservices/ot-manager/internal/textfold"
 )
 
@@ -121,11 +122,13 @@ func (s *otScan) summary() {
 func scanOvertime(rows [][]any, dir Directory) Report {
 	s := &otScan{directory: dir, spans: map[string][]span{}}
 	var out []Row
+	blank := 0
 	for i, raw := range rows {
 		if emptyRow(raw) {
+			blank++
 			continue
 		}
-		row := normalize(raw, len(otColumns))
+		row := normalize(raw, len(Columns(store.KindOvertime)))
 		s.row(i+2, row)
 		out = append(out, Row{Month: dayMonth(row[OTDate]), Cells: row})
 	}
@@ -134,7 +137,7 @@ func scanOvertime(rows [][]any, dir Directory) Report {
 	if len(out) == 0 {
 		s.errorf("File không có dòng dữ liệu.")
 	}
-	return Report{Errors: s.errors, Warnings: s.warnings, Rows: out, Units: s.units.items}
+	return Report{Errors: s.errors, Warnings: s.warnings, Rows: out, Units: s.units.items, Blank: blank}
 }
 
 // dayMonth is the month of a date cell, 0 when the cell is not a valid date.

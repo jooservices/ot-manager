@@ -3,7 +3,7 @@ import { attendanceVisible, columnTypes } from "./columns";
 
 describe("columns", () => {
   it("has a type for every column of each file", () => {
-    expect(columnTypes("ot")).toHaveLength(14);
+    expect(columnTypes("ot")).toHaveLength(15);
     expect(columnTypes("bcc")).toHaveLength(55);
   });
   it("knows the dates and times of the attendance file", () => {

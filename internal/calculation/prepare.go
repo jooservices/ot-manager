@@ -32,6 +32,7 @@ type registration struct {
 	day      int64   // days since 1970-01-01
 	window   overtime.Window
 	approved bool
+	noClock  bool // overtime that is not clocked: the registered hours are paid
 	late     bool
 }
 
@@ -99,7 +100,7 @@ func buildPeople(d dataset) (list []*person, byName, byCode map[string]*person) 
 	for _, e := range d.emps {
 		dp := depts[e.DeptID]
 		p := &person{emp: e, dept: dp, worker: overtime.Worker{
-			ID: int(e.ID), SatOff: dp.SatOff, SunOff: dp.SunOff, Rate: directory.HourlyRate(e, d.rules.StandardHours),
+			ID: int(e.ID), SatOff: dp.SatOff, SunOff: dp.SunOff, OrdinaryCap: int(dp.OrdinaryCap), Rate: directory.HourlyRate(e, d.rules.StandardHours),
 		}}
 		list = append(list, p)
 		index(byName, textfold.Fold(e.Name), p)
@@ -144,8 +145,8 @@ func registrationOf(n int, cells []any, byName map[string]*person) (registration
 	name, status := textAt(cells, fileimport.OTName), textAt(cells, fileimport.OTStatus)
 	return registration{
 		index: n, name: name, person: byName[textfold.Fold(name)], day: start.Day(), window: overtime.Window{Start: start, End: end},
-		approved: status == fileimport.Approved,
-		late:     isNumber(cells, fileimport.OTCreated) && math.Floor(at(cells, fileimport.OTCreated)) > math.Floor(serial),
+		approved: status == fileimport.Approved, noClock: fileimport.Ticked(cellAt(cells, fileimport.OTNoClock)),
+		late: isNumber(cells, fileimport.OTCreated) && math.Floor(at(cells, fileimport.OTCreated)) > math.Floor(serial),
 	}, true
 }
 
@@ -198,7 +199,7 @@ func (p *prepared) readRegistrations(rows []dataRow, byName map[string]*person) 
 		}
 		p.regs = append(p.regs, r)
 		p.input.Registrations = append(p.input.Registrations, overtime.Registration{
-			ID: r.index, WorkerID: worker, Start: r.window.Start, End: r.window.End, Approved: r.approved,
+			ID: r.index, WorkerID: worker, Start: r.window.Start, End: r.window.End, Approved: r.approved, NoClock: r.noClock,
 		})
 		p.noteDay(r.day)
 	}

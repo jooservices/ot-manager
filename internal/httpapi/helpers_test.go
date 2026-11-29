@@ -115,12 +115,14 @@ func (f faulty) Rows(c context.Context, k store.Kind, m int) ([]store.Row, error
 
 // env is an application over an in-memory store.
 type env struct {
-	t       *testing.T
-	st      *store.Store
-	f       faulty
-	h       http.Handler
-	stopped atomic.Bool
-	logs    []string
+	t         *testing.T
+	st        *store.Store
+	f         faulty
+	h         http.Handler
+	stopped   atomic.Bool
+	restarted atomic.Bool
+	updater   *fakeUpdater
+	logs      []string
 	// what the automatic backups report
 	backupDir string
 	backups   []backup.Info
@@ -131,7 +133,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	st := testkit.Must(store.Open(ctx, ":memory:")).At(t)
 	t.Cleanup(func() { _ = st.Close() })
-	e := &env{t: t, st: st, f: faulty{Store: st, fail: map[string]int{}, calls: map[string]int{}}}
+	e := &env{t: t, st: st, updater: &fakeUpdater{}, f: faulty{Store: st, fail: map[string]int{}, calls: map[string]int{}}}
 	e.h = New(Config{
 		Departments: directory.NewDepartments(e.f), Employees: directory.NewEmployees(e.f), Holidays: directory.NewHolidays(e.f),
 		Rules: rules.New(e.f), Importer: importer.New(e.f), Calculation: calculation.New(e.f, rules.New(e.f)), Data: e.f,
@@ -140,6 +142,8 @@ func newEnv(t *testing.T) *env {
 		}),
 		Backups:  func() (string, []backup.Info, error) { return e.backupDir, e.backups, e.backupErr },
 		Shutdown: func() { e.stopped.Store(true) },
+		Updater:  e.updater,
+		Restart:  func() { e.restarted.Store(true) },
 		Web:      fstest.MapFS{"index.html": {Data: []byte("<html>ok</html>")}},
 		Version:  "test",
 		Now:      func() time.Time { return time.Date(2026, 11, 30, 9, 5, 0, 0, time.UTC) },

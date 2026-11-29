@@ -33,7 +33,7 @@ func TestDefaultIsValidAndConvertsToMinutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := d.Engine()
-	if e.DayCap != [3]int{240, 720, 720} || e.MonthCap != 2400 || e.YearCap != 12000 || e.Coef[0][1] != 2.1 {
+	if e.DayCap != [3]int{285, 720, 720} || e.MonthCap != 2400 || e.YearCap != 12000 || e.Coef[0][1] != 2.1 {
 		t.Fatalf("engine rules = %+v", e)
 	}
 }

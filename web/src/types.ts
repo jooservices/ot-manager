@@ -7,6 +7,8 @@ export interface Department {
   satOff: boolean;
   sunOff: boolean;
   seq: number;
+  /** The daily cap on overtime of an ordinary day in minutes for this department; 0 uses the company rule. */
+  ordinaryCap: number;
 }
 export interface DepartmentView extends Department {
   people: number;
@@ -70,6 +72,8 @@ export interface ImportResult {
   added: number;
   existing: number;
   conflicts: number;
+  /** Rows of the file that hold no record: empty rows and the headings of the groups. */
+  blank: number;
   /** The earlier import this file is identical to, when it is one: nothing was read. */
   sameAs: string;
   sameAt: string;
@@ -200,4 +204,12 @@ export type SeedPart = "departments" | "employees" | "ot" | "bcc";
 export interface DataState {
   empty: boolean;
   pristine: boolean;
+}
+
+/** Which version runs, which is the newest published one, and where its notes are. */
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  newer: boolean;
+  page: string;
 }

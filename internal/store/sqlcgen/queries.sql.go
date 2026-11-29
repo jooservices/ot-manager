@@ -291,7 +291,7 @@ func (q *Queries) GetAttendanceRow(ctx context.Context, id int64) (AttendanceRow
 }
 
 const getDepartment = `-- name: GetDepartment :one
-SELECT id, key, name, sat_off, sun_off, seq FROM departments WHERE id = ?
+SELECT id, key, name, sat_off, sun_off, seq, ordinary_cap FROM departments WHERE id = ?
 `
 
 func (q *Queries) GetDepartment(ctx context.Context, id int64) (Department, error) {
@@ -304,6 +304,7 @@ func (q *Queries) GetDepartment(ctx context.Context, id int64) (Department, erro
 		&i.SatOff,
 		&i.SunOff,
 		&i.Seq,
+		&i.OrdinaryCap,
 	)
 	return i, err
 }
@@ -420,14 +421,15 @@ func (q *Queries) InsertBatch(ctx context.Context, arg InsertBatchParams) (int64
 }
 
 const insertDepartment = `-- name: InsertDepartment :one
-INSERT INTO departments (key, name, sat_off, sun_off) VALUES (?, ?, ?, ?) RETURNING id
+INSERT INTO departments (key, name, sat_off, sun_off, ordinary_cap) VALUES (?, ?, ?, ?, ?) RETURNING id
 `
 
 type InsertDepartmentParams struct {
-	Key    string
-	Name   string
-	SatOff int64
-	SunOff int64
+	Key         string
+	Name        string
+	SatOff      int64
+	SunOff      int64
+	OrdinaryCap int64
 }
 
 func (q *Queries) InsertDepartment(ctx context.Context, arg InsertDepartmentParams) (int64, error) {
@@ -436,6 +438,7 @@ func (q *Queries) InsertDepartment(ctx context.Context, arg InsertDepartmentPara
 		arg.Name,
 		arg.SatOff,
 		arg.SunOff,
+		arg.OrdinaryCap,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -665,7 +668,7 @@ func (q *Queries) ListAttendanceRowsByMonth(ctx context.Context, month int64) ([
 }
 
 const listDepartments = `-- name: ListDepartments :many
-SELECT id, key, name, sat_off, sun_off, seq FROM departments ORDER BY id
+SELECT id, key, name, sat_off, sun_off, seq, ordinary_cap FROM departments ORDER BY id
 `
 
 func (q *Queries) ListDepartments(ctx context.Context) ([]Department, error) {
@@ -684,6 +687,7 @@ func (q *Queries) ListDepartments(ctx context.Context) ([]Department, error) {
 			&i.SatOff,
 			&i.SunOff,
 			&i.Seq,
+			&i.OrdinaryCap,
 		); err != nil {
 			return nil, err
 		}
@@ -1049,14 +1053,15 @@ func (q *Queries) UpdateAttendanceRow(ctx context.Context, arg UpdateAttendanceR
 }
 
 const updateDepartment = `-- name: UpdateDepartment :execrows
-UPDATE departments SET name = ?, sat_off = ?, sun_off = ? WHERE id = ?
+UPDATE departments SET name = ?, sat_off = ?, sun_off = ?, ordinary_cap = ? WHERE id = ?
 `
 
 type UpdateDepartmentParams struct {
-	Name   string
-	SatOff int64
-	SunOff int64
-	ID     int64
+	Name        string
+	SatOff      int64
+	SunOff      int64
+	OrdinaryCap int64
+	ID          int64
 }
 
 func (q *Queries) UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) (int64, error) {
@@ -1064,6 +1069,7 @@ func (q *Queries) UpdateDepartment(ctx context.Context, arg UpdateDepartmentPara
 		arg.Name,
 		arg.SatOff,
 		arg.SunOff,
+		arg.OrdinaryCap,
 		arg.ID,
 	)
 	if err != nil {

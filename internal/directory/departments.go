@@ -26,6 +26,8 @@ type DepartmentInput struct {
 	Key    string `json:"key"`
 	SatOff bool   `json:"satOff"`
 	SunOff bool   `json:"sunOff"`
+	// OrdinaryCap is the daily cap on overtime of an ordinary day in minutes; 0 uses the rule of the whole company.
+	OrdinaryCap int64 `json:"ordinaryCap"`
 }
 
 // DepartmentView is a department with the number of people in it.
@@ -39,6 +41,11 @@ type Departments struct{ st DepartmentStore }
 
 // NewDepartments builds the service over a store.
 func NewDepartments(st DepartmentStore) Departments { return Departments{st: st} }
+
+const capMessage = "Giới hạn OT ngày thường phải từ 0 (dùng mặc định) đến 24 giờ."
+
+// validCap says whether a daily cap in minutes is allowed: 0 for the default, else up to 24 hours.
+func validCap(minutes int64) bool { return minutes >= 0 && minutes <= 24*60 }
 
 var keyPattern = regexp.MustCompile(`^[A-Z]{3,4}$`)
 
@@ -72,7 +79,10 @@ func (s Departments) Create(ctx context.Context, in DepartmentInput) (store.Depa
 	if !keyPattern.MatchString(key) {
 		return store.Department{}, ValidationError("Key phải gồm 3 đến 4 chữ cái.")
 	}
-	d := store.Department{Key: key, Name: name, SatOff: in.SatOff, SunOff: in.SunOff}
+	if !validCap(in.OrdinaryCap) {
+		return store.Department{}, ValidationError(capMessage)
+	}
+	d := store.Department{Key: key, Name: name, SatOff: in.SatOff, SunOff: in.SunOff, OrdinaryCap: in.OrdinaryCap}
 	id, err := s.st.CreateDepartment(ctx, d)
 	if err != nil {
 		return store.Department{}, explain(err, "Tên phòng hoặc key đã được dùng.", "")
@@ -87,11 +97,14 @@ func (s Departments) Update(ctx context.Context, id int64, in DepartmentInput) (
 	if name == "" {
 		return store.Department{}, ValidationError("Nhập tên phòng.")
 	}
+	if !validCap(in.OrdinaryCap) {
+		return store.Department{}, ValidationError(capMessage)
+	}
 	d, err := s.st.Department(ctx, id)
 	if err != nil {
 		return store.Department{}, err
 	}
-	d.Name, d.SatOff, d.SunOff = name, in.SatOff, in.SunOff
+	d.Name, d.SatOff, d.SunOff, d.OrdinaryCap = name, in.SatOff, in.SunOff, in.OrdinaryCap
 	return d, explain(s.st.UpdateDepartment(ctx, d), "Tên phòng đã được dùng.", "")
 }
 

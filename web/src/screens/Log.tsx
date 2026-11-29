@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Notice } from "../components/Dialog";
-import { Head, IconButton, Table } from "../components/Table";
+import { Head, Table } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { csvOf, saveText } from "../lib/csv";
@@ -20,17 +20,20 @@ const CHIP: Record<string, string> = { create: "ok", update: "wait", delete: "ba
 const nameOf = (names: Record<string, string>, key: string): string => names[key] ?? key;
 const optionsOf = (names: Record<string, string>) => (): [string, string][] => Object.entries(names);
 
-/** The data before and after a change, as it was stored. */
+/** One entry in full: when, what, and the data before and after the change when it has any. */
 function Detail({ entry, onClose }: { entry: LogEntry; onClose: () => void }) {
-  const { before, after } = JSON.parse(entry.detail) as { before: unknown; after: unknown };
+  const changed = entry.detail ? (JSON.parse(entry.detail) as { before: unknown; after: unknown }) : null;
   const show = (v: unknown) => (v === null ? "—" : JSON.stringify(v, null, 2));
   return (
-    <Notice title="Chi tiết thay đổi" wide onClose={onClose}>
+    <Notice title="Chi tiết nhật ký" wide onClose={onClose}>
       <p>{entry.summary}</p>
-      <div className="cols2">
-        <div><h4>Trước</h4><pre className="code">{show(before)}</pre></div>
-        <div><h4>Sau</h4><pre className="code">{show(after)}</pre></div>
-      </div>
+      <p className="muted">{timestampText(entry.at)} · {nameOf(ACTIONS, entry.action)} · {nameOf(ENTITIES, entry.entity)}</p>
+      {changed && (
+        <div className="cols2">
+          <div><h4>Trước</h4><pre className="code">{show(changed.before)}</pre></div>
+          <div><h4>Sau</h4><pre className="code">{show(changed.after)}</pre></div>
+        </div>
+      )}
     </Notice>
   );
 }
@@ -54,7 +57,6 @@ export function Log() {
     { label: "Hành động", sort: (e) => nameOf(ACTIONS, e.action), cell: (e) => <span className={`chip ${CHIP[e.action] ?? "neutral"}`}>{nameOf(ACTIONS, e.action)}</span> },
     { label: "Đối tượng", sort: (e) => nameOf(ENTITIES, e.entity), cell: (e) => nameOf(ENTITIES, e.entity) },
     { label: "Nội dung", sort: (e) => e.summary, cell: (e) => e.summary },
-    { label: "Chi tiết", cell: (e) => (e.detail ? <IconButton label="Xem chi tiết" icon="eye" onClick={() => setViewing(e)} /> : <span className="muted">—</span>) },
   ], []);
   const filters = useMemo<Filter<LogEntry>[]>(() => [
     { label: "Hành động", options: optionsOf(ACTIONS), test: (e, v) => e.action === v },
@@ -70,7 +72,7 @@ export function Log() {
     <>
       <Head title="Nhật ký" sub="Mọi lần nhập file, thêm, sửa, xóa, đặt lại và sao lưu, mới nhất ở trên." />
       <section className="card">
-        <Table id="nhat-ky" label="Nhật ký" cols={cols} rows={entries} rowKey={(e) => String(e.id)} text={(e) => `${e.summary} ${e.subject}`} filters={filters} toolbar={<button className="btn" type="button" onClick={exportCsv}><Icon name="dl" />Xuất CSV</button>} />
+        <Table id="nhat-ky" label="Nhật ký" cols={cols} rows={entries} rowKey={(e) => String(e.id)} text={(e) => `${e.summary} ${e.subject}`} filters={filters} onRowClick={setViewing} toolbar={<button className="btn" type="button" onClick={exportCsv}><Icon name="dl" />Xuất CSV</button>} />
       </section>
       {viewing && <Detail entry={viewing} onClose={() => setViewing(null)} />}
     </>

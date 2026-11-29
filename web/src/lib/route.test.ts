@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { MONTH_VIEWS, VIEWS, go, hashOf, parseHash, useLocation } from "./route";
+import { go, hashOf, parseHash, useLocation } from "./route";
 
 afterEach(() => {
   window.location.hash = "";
@@ -20,10 +20,6 @@ describe("hashOf", () => {
   it("builds the address with and without parameters", () => {
     expect(hashOf("nhan-su")).toBe("#nhan-su");
     expect(hashOf("nhan-su", { salary: "none" })).toBe("#nhan-su?salary=none");
-  });
-  it("knows which views depend on the month", () => {
-    expect(MONTH_VIEWS.every((v) => VIEWS.includes(v))).toBe(true);
-    expect(MONTH_VIEWS).not.toContain("nhan-su");
   });
 });
 

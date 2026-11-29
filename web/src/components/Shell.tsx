@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Icon, type IconName } from "../icons";
-import { monthLabel } from "../lib/format";
 import { useTheme } from "../lib/theme";
-import { MONTH_VIEWS, type ViewId, hashOf } from "../lib/route";
+import { type ViewId, hashOf } from "../lib/route";
 import { useApp } from "../state/AppState";
 import { Busy, Confirm, Toast } from "./Dialog";
+import { Version } from "./Version";
 
 interface NavItem {
   id: ViewId;
@@ -53,7 +53,6 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
   const app = useApp();
   const [leaving, setLeaving] = useState<ViewId | null>(null);
   const boot = app.boot;
-  const months = boot?.months ?? [];
 
   useEffect(() => {
     if (!dirty) return;
@@ -74,15 +73,8 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
       <header className="appbar">
         <h1>Quản lý OT</h1>
         <span className="grow" />
+        {app.boot && <Version version={app.boot.version} />}
         <button className="ibtn theme" type="button" title={theme === "dark" ? "Giao diện sáng" : "Giao diện tối"} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={toggleTheme}><Icon name={theme === "dark" ? "sun" : "moon"} /></button>
-        {MONTH_VIEWS.includes(view) && months.length > 0 && (
-          <label className="mselect">
-            Tháng
-            <select aria-label="Tháng đang xem" value={app.month} onChange={(e) => app.setMonth(Number(e.target.value))}>
-              {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
-            </select>
-          </label>
-        )}
       </header>
       <div className="shell">
         <nav aria-label="Màn hình">
@@ -119,7 +111,7 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
       <Busy text={app.busy} />
       <Toast message={app.toast} undo={app.toastUndo} onClose={app.clearToast} />
       {leaving && (
-        <Confirm title="Có thay đổi chưa lưu" label="Rời trang" onClose={() => setLeaving(null)} onYes={() => { const target = leaving; setLeaving(null); discard(); go(target); }}>
+        <Confirm title="Có thay đổi chưa lưu" label="Rời trang" icon="next" onClose={() => setLeaving(null)} onYes={() => { const target = leaving; setLeaving(null); discard(); go(target); }}>
           Bạn đã sửa Quy tắc OT nhưng chưa lưu. Rời trang sẽ bỏ các thay đổi này.
         </Confirm>
       )}

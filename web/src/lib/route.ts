@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 
 export const VIEWS = ["duyet-ot", "cham-cong", "tinh-ot", "tinh-ot-chi-tiet", "tinh-ot-phong", "tinh-ot-nhieu-thang", "nhan-su", "phong-ban", "ngay-le", "quy-tac-ot", "du-lieu", "nhat-ky"] as const;
 export type ViewId = (typeof VIEWS)[number];
-export const MONTH_VIEWS: readonly ViewId[] = ["tinh-ot", "tinh-ot-chi-tiet", "tinh-ot-phong"];
 
 export interface Location {
   view: ViewId;

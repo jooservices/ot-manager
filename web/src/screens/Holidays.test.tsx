@@ -197,4 +197,26 @@ describe("Holidays", () => {
     await userEvent.upload(input, new File([new Uint8Array(4)], "ngay-le.xlsx"));
     expect(await screen.findByText("File hỏng.")).toBeVisible();
   });
+
+  it("offers an Excel template of the holidays", async () => {
+    const create = vi.fn(() => "blob:template");
+    vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    vi.setSystemTime(new Date("2026-05-10T00:00:00Z"));
+    stubApi({ "GET /api/bootstrap": { body: boot() } });
+    renderScreen(<Holidays />);
+    await screen.findByText("2026");
+    await userEvent.click(screen.getByRole("button", { name: "Tải file mẫu" }));
+    expect(create).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+  });
+
+  it("links the source of a default holiday to its text and shows a hand-made one as plain text", async () => {
+    await open([{ day: "2026-09-02", name: "Quốc khánh", src: "Điều 112 BLLĐ 2019" }, { day: "2026-12-24", name: "Nghỉ công ty", src: "" }]);
+    const link = screen.getByRole("link", { name: "Điều 112 BLLĐ 2019" });
+    expect(link).toHaveAttribute("href", expect.stringMatching(/^https:\/\/caselaw\.vn\//));
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText("Thêm tay")).not.toHaveAttribute("href");
+  });
 });

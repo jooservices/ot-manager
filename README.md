@@ -1,19 +1,31 @@
 # OT Manager
 
+[![CI](https://github.com/jooservices/ot-manager/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/jooservices/ot-manager/actions/workflows/ci.yml)
+[![Release](https://github.com/jooservices/ot-manager/actions/workflows/release.yml/badge.svg)](https://github.com/jooservices/ot-manager/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/jooservices/ot-manager?sort=semver)](https://github.com/jooservices/ot-manager/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/jooservices/ot-manager/total)](https://github.com/jooservices/ot-manager/releases)
+[![License: MIT](https://img.shields.io/github/license/jooservices/ot-manager)](LICENSE)
+![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
+![Node](https://img.shields.io/badge/Node-26_LTS-5FA04E?logo=nodedotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)
+
 Overtime approval, attendance and overtime pay for one machine. Download one file for your system, start it, and it opens in your browser. No server, no login, no setup.
 
 ## Download and run
 
-Get the file for your system from the [latest release](https://github.com/jooservices/ot-manager/releases/latest) and check it against `SHA256SUMS` if you like.
+Get the package for your system from the [latest release](https://github.com/jooservices/ot-manager/releases/latest) and check it against `SHA256SUMS` if you like. Every release carries the same six packages and the checksum file.
 
-| System | File |
-|---|---|
-| Windows (Intel/AMD) | `ot-manager_<version>_windows_amd64.zip` |
-| Windows (ARM) | `ot-manager_<version>_windows_arm64.zip` |
-| macOS (Apple Silicon: M1, M2, M3, M4) | `ot-manager_<version>_darwin_arm64.tar.gz` |
-| macOS (Intel) | `ot-manager_<version>_darwin_amd64.tar.gz` |
-| Linux (Intel/AMD) | `ot-manager_<version>_linux_amd64.tar.gz` |
-| Linux (ARM) | `ot-manager_<version>_linux_arm64.tar.gz` |
+| System | Package | Contains |
+|---|---|---|
+| Windows 10/11 (Intel/AMD) | `ot-manager_<version>_windows_amd64.zip` | the program, `README.md`, `LICENSE` |
+| Windows (ARM) | `ot-manager_<version>_windows_arm64.zip` | the program, `README.md`, `LICENSE` |
+| macOS (Apple Silicon: M1, M2, M3, M4) | `ot-manager_<version>_darwin_arm64.tar.gz` | the program, `README.md`, `LICENSE` |
+| macOS (Intel) | `ot-manager_<version>_darwin_amd64.tar.gz` | the program, `README.md`, `LICENSE` |
+| Linux (Intel/AMD) | `ot-manager_<version>_linux_amd64.tar.gz` | the program, `README.md`, `LICENSE` |
+| Linux (ARM) | `ot-manager_<version>_linux_arm64.tar.gz` | the program, `README.md`, `LICENSE` |
+| All | `SHA256SUMS` | the SHA-256 of each package |
 
 **macOS.** The build is not signed by Apple, so macOS blocks a file that was downloaded in a browser. Unpack and start it from Terminal; the first command removes the block:
 
@@ -34,10 +46,14 @@ To try it without your own files, open "Dữ liệu" in the sidebar and add the 
 
 Your data is one SQLite file: `~/Library/Application Support/OT Manager` (macOS), `%AppData%\OT Manager` (Windows) or `~/.local/share/ot-manager` (Linux). Use "Sao lưu dữ liệu" and "Khôi phục từ file sao lưu" on the "Dữ liệu" screen to move it between machines. Options: `--port`, `--data-dir`, `--no-browser`, `--version`.
 
+## Version and updates
+
+The version in use is shown at the top of every screen, next to the theme button. When a newer release exists on GitHub a button "Cập nhật lên vX" appears: it asks first, downloads the package for your system, checks it against `SHA256SUMS`, replaces the program and starts the new version on the same address. Your data is a separate file in the data folder, so an update never touches it; the previous program is kept next to the new one as `ot-manager.old` until the next update. Builds that are not a release (`dev`, previews) are never offered an update.
+
 ## What it does
 
 - Reads the approved overtime registrations and the attendance export (Excel: `.xls`, `.xlsx`, `.xlsm`, `.xlsb`).
-- Checks every file before using it and rejects files with missing, extra or misordered columns.
+- Checks every file before using it: a file with a missing column is refused; extra columns and a different column order are accepted (extra columns are ignored).
 - Keeps people, departments (weekly rest days) and public holidays.
 - Calculates overtime pay and the taxable overtime for each person and month, following the configured limits and coefficients.
 - Exports the result to Excel.
@@ -47,7 +63,8 @@ Your data is one SQLite file: `~/Library/Application Support/OT Manager` (macOS)
 - A registration is paid only if it is approved, and only for the time the person was present inside the approved window.
 - A day is ordinary, a rest day (by department) or a holiday; a holiday wins over a rest day.
 - Coefficients (defaults): ordinary 1.5 (6h-22h), 2.1 (22h-24h after daytime overtime that day), 2 (22h-24h without it, and 0h-6h); rest day 2 / 2.7; holiday 3 / 3.9.
-- Overtime over the daily cap (4h ordinary, 12h rest day and holiday), the monthly cap (40h) or the yearly cap (200h), counted in time order, is taxable. One hour is taxed once.
+- Overtime over the daily cap (ordinary day: 4.75h, or the department's own cap, for example 4h for Bảo trì, set on the "Phòng ban" screen; rest day and holiday: 12h), the monthly cap (40h) or the yearly cap (200h), counted in time order, is taxable. One hour is taxed once, and an hour registered twice is paid once.
+- An overtime marked "OT không chấm công" (optional column of the OT file) is paid for its registered hours without attendance.
 - Money is rounded to the whole unit per registration, calendar day and band. A registration belongs to the month it starts in.
 
 ## Development
@@ -62,7 +79,7 @@ cd web && npm run cover # interface tests with 100% coverage
 cd web && npm run e2e   # browser tests on the built binary (run make binary first)
 ```
 
-`internal/` holds the Go packages: `overtime` (the calculation, no dependencies), `store` (SQLite), `fileimport` and `importer` (Excel files), `calculation` (the report), `directory` and `rules` (people, departments, holidays, rules), `export` (Excel output), `httpapi` and `launcher` (the local server). The interface in `web/` is built into `internal/web/dist` and embedded in the binary.
+`internal/` holds the Go packages: `overtime` (the calculation, no dependencies), `store` (SQLite), `fileimport` and `importer` (Excel files), `calculation` (the report), `directory` and `rules` (people, departments, holidays, rules), `export` (Excel output), `update` (finds and installs a newer release), `httpapi` and `launcher` (the local server). The interface in `web/` is built into `internal/web/dist` and embedded in the binary.
 
 A release is made by pushing a tag: `git tag v0.1.0 && git push origin v0.1.0`. The Release workflow builds six binaries, runs each runner's own build with `--check` and publishes them with `SHA256SUMS`.
 

@@ -25,6 +25,7 @@ func cliEnv(t *testing.T, ctx context.Context, args ...string) (Env, *output, *b
 			return ""
 		},
 		Home:  func() (string, error) { return t.TempDir(), nil },
+		Exe:   func() (string, error) { return "/opt/ot-manager", nil },
 		Start: func(string, ...string) error { return nil },
 	}, out, errOut
 }

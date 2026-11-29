@@ -28,6 +28,8 @@ describe("RangeOt", () => {
     const table = await screen.findByRole("table", { name: "Nhiều tháng" });
     await waitFor(() => expect(within(table).getByText("Đặng Thu Hoa")).toBeVisible());
     expect(screen.getByText("3 tháng")).toBeVisible();
+    expect(screen.getByText("Tiền OT chịu thuế", { selector: ".kpi span" })).toBeVisible();
+    expect(screen.getByText("giờ trong 3 tháng đã chọn")).toBeVisible();
     await exerciseTable("Nhiều tháng");
     for (const m of [202607, 202608, 202609]) expect(api.calls).toContain(`GET /api/calculation?month=${m}`);
     await userEvent.selectOptions(screen.getByLabelText("Từ tháng"), "202608");

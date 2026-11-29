@@ -66,7 +66,7 @@ func (f parityFile) input(t *testing.T) Input {
 	for i, h := range f.Holidays {
 		holidays[i] = date(t, h)
 	}
-	in := Input{Rules: DefaultRules(), Calendar: NewCalendar(holidays)}
+	in := Input{Rules: fourHours(), Calendar: NewCalendar(holidays)}
 	for _, w := range f.Workers {
 		in.Workers = append(in.Workers, Worker{ID: w.ID, SatOff: w.SatOff, SunOff: w.SunOff, Rate: w.Rate})
 	}

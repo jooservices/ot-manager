@@ -258,7 +258,16 @@ describe("deleting people", () => {
     await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
     await waitFor(() => expect(api.calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(3));
     expect(await screen.findByText("Đã xóa 2 nhân sự, 1 không xóa được.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Xóa đã chọn/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Xóa đã chọn (0)" })).toBeDisabled();
+  });
+
+  it("keeps the delete button of the selection in place, gray until something is selected", async () => {
+    stubApi();
+    await open();
+    const button = screen.getByRole("button", { name: "Xóa đã chọn (0)" });
+    expect(button).toBeDisabled();
+    await userEvent.click(screen.getByLabelText("Chọn dòng 1"));
+    expect(screen.getByRole("button", { name: "Xóa đã chọn (1)" })).toBeEnabled();
   });
 
   it("says how many people were deleted", async () => {

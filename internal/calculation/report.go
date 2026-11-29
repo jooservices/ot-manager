@@ -25,8 +25,8 @@ func (s Service) Report(ctx context.Context, month int) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	if len(d.ot) == 0 || len(d.att) == 0 {
-		return emptyReport(), nil // without both files there is nothing to calculate
+	if len(d.ot) == 0 {
+		return emptyReport(), nil // without registrations there is nothing to pay; attendance alone pays nothing
 	}
 	p, err := prepare(d)
 	if err != nil {

@@ -77,6 +77,7 @@ func (s Store) UpdateDepartment(ctx context.Context, d store.Department) error {
 	c.text("tên", before.Name, d.Name)
 	c.flag("nghỉ thứ Bảy", before.SatOff, d.SatOff)
 	c.flag("nghỉ Chủ nhật", before.SunOff, d.SunOff)
+	c.number("giới hạn OT ngày thường (phút)", before.OrdinaryCap, d.OrdinaryCap)
 	return s.Note(ctx, Update, Department, d.Name, fmt.Sprintf("Sửa phòng “%s”: %s.", d.Name, c), before, d)
 }
 

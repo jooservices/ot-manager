@@ -8,6 +8,8 @@ import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { readSheet } from "../lib/excel";
 import { holidaysOfSheet } from "../lib/holidays";
+import { sourceUrl } from "../lib/sources";
+import { downloadHolidayTemplate } from "../lib/templates";
 import { isoToVn, weekdayNames } from "../lib/format";
 import type { Col, Filter } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
@@ -16,6 +18,13 @@ import type { Holiday } from "../types";
 
 const wdOfIso = (iso: string): number => new Date(`${iso}T00:00:00Z`).getUTCDay();
 const p2 = (n: number): string => String(n).padStart(2, "0");
+
+/** The source of a holiday: a link to the text when the source has one, otherwise just its name. */
+function SourceChip({ source }: { source: string }) {
+  const url = sourceUrl(source);
+  if (!url) return <span className="chip neutral">{source || "Thêm tay"}</span>;
+  return <a className="chip neutral link" href={url} target="_blank" rel="noopener noreferrer" title="Mở văn bản gốc">{source}</a>;
+}
 
 function HolidayDialog({ day, holiday, onClose, onDelete }: { day: string; holiday: Holiday | undefined; onClose: () => void; onDelete: () => void }) {
   const app = useApp();
@@ -100,7 +109,7 @@ export function Holidays() {
     { label: "Ngày", sort: (h) => h.day, cell: (h) => isoToVn(h.day) },
     { label: "Thứ", sort: (h) => wdOfIso(h.day), cell: (h) => weekdayNames[wdOfIso(h.day)] },
     { label: "Tên ngày lễ", sort: (h) => h.name, cell: (h) => h.name },
-    { label: "Nguồn", sort: (h) => h.src, cell: (h) => <span className="chip neutral">{h.src || "Thêm tay"}</span> },
+    { label: "Nguồn", sort: (h) => h.src, cell: (h) => <SourceChip source={h.src} /> },
     { label: "Thao tác", cell: (h) => <RowActions editLabel="Sửa tên" onEdit={() => setDay(h.day)} onDelete={() => setDeleting(h)} /> },
   ], []);
   const deletion = useDeletion<Holiday>({ noun: "ngày lễ", nameOf: (h) => isoToVn(h.day), remove: (h) => api.deleteHoliday(h.day) });
@@ -148,11 +157,11 @@ export function Holidays() {
       <section className="card">
         <Table
           id="ngay-le-list" label="Ngày lễ" cols={cols} rows={inYear} rowKey={(h) => h.day} text={(h) => `${h.day} ${isoToVn(h.day)} ${h.name}`} filters={filters} pin={3} pinW={[56, 120]}
-          select={{ selected: deletion.selected, onChange: deletion.setSelected }}
+          select={{ selected: deletion.selected, onChange: deletion.setSelected }} onDeleteSelected={() => deletion.ask(chosen)}
           toolbar={
             <>
-              {chosen.length > 0 && <button className="btn danger" type="button" onClick={() => deletion.ask(chosen)}><Icon name="del" />Xóa đã chọn ({chosen.length})</button>}
               <button className="btn" type="button" onClick={() => picker.current?.click()}><Icon name="upload" />Nhập từ file Excel</button>
+              <button className="btn" type="button" onClick={downloadHolidayTemplate}><Icon name="dl" />Tải file mẫu</button>
               <input ref={picker} type="file" hidden accept=".xls,.xlsx,.xlsm,.xlsb" aria-label="Chọn file ngày lễ" onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} />
             </>
           }

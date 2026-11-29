@@ -2,48 +2,88 @@ import { type Page, expect, test } from "@playwright/test";
 import { join } from "node:path";
 
 const samples = join(import.meta.dirname, "..", "..", "samples");
+const fixtures = join(import.meta.dirname, "fixtures");
 
-const nav = (page: Page, name: string) => page.getByRole("tab", { name }).click();
+const go = (page: Page, name: RegExp | string) => page.getByRole("link", { name }).click();
+const seed = async (page: Page, ...names: string[]) => {
+  await page.goto("/#du-lieu");
+  for (const name of names) {
+    await page.getByRole("button", { name: `Nạp ${name} mẫu` }).click();
+    await expect(page.getByText(`Đã nạp ${name} mẫu.`)).toBeVisible();
+  }
+};
+const seedAll = (page: Page) => seed(page, "Phòng ban", "Nhân sự", "Duyệt OT", "Chấm công");
+const reset = async (page: Page) => {
+  await page.goto("/#du-lieu");
+  await page.getByRole("button", { name: "Đặt lại dữ liệu" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.or(page.getByText("Đã đặt lại dữ liệu về ban đầu.")).waitFor();
+  if (await dialog.isVisible()) await dialog.getByRole("button", { name: "Đặt lại" }).click();
+  await expect(page.getByText("Đã đặt lại dữ liệu về ban đầu.")).toBeVisible();
+};
 
 test.describe.configure({ mode: "serial" });
 
-test("starts empty and says what to do", async ({ page }) => {
+test("starts empty, in the layout of the design, and says what to do", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Duyệt OT" })).toBeVisible();
-  await expect(page.getByText("Chọn file Excel")).toBeVisible();
-  await nav(page, "Tính OT");
-  await expect(page.getByText("Chưa có dữ liệu. Vào Duyệt OT và Chấm công")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Quản lý OT", level: 1 })).toBeVisible();
+  await expect(page.locator("nav .grp")).toHaveText(["Quản lý", "Thiết lập"]);
+  await expect(page.getByRole("link", { name: /Duyệt OT/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("Kéo thả file Excel vào đây")).toBeVisible();
+  await expect(page.getByText("Made by ciu bự for Zú lép")).toBeVisible();
+  await go(page, /Tính OT/);
+  await expect(page.getByText(/Chưa có dữ liệu để tính/)).toBeVisible();
+});
+
+test("people need their departments, then the sample data fills each screen", async ({ page }) => {
+  await page.goto("/#du-lieu");
+  await page.getByRole("button", { name: "Nạp Nhân sự mẫu" }).click();
+  await expect(page.getByText("Hãy nạp phòng ban mẫu trước khi nạp nhân sự mẫu.")).toBeVisible();
+  await seedAll(page);
+  await page.goto("/#nhan-su");
+  await expect(page.getByText("1–10 / 45")).toBeVisible();
+  await page.goto("/#phong-ban");
+  await expect(page.getByText("1–9 / 9")).toBeVisible();
 });
 
 test("a department and a person can be added and get their codes", async ({ page }) => {
+  await reset(page);
   await page.goto("/#phong-ban");
-  await page.getByRole("button", { name: "Thêm phòng ban" }).click();
-  await page.getByLabel("Tên phòng ban").fill("Phòng Bảo trì");
-  await page.getByLabel("Tên phòng ban").blur();
-  await expect(page.getByLabel(/Mã phòng/)).toHaveValue("BTA");
-  await page.getByLabel(/Mã phòng/).fill("BTR");
-  await page.getByRole("button", { name: "Lưu" }).click();
-  await expect(page.getByRole("cell", { name: "Phòng Bảo trì", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Thêm phòng" }).click();
+  await page.getByLabel("Tên phòng").fill("Phòng Bảo trì");
+  await expect(page.getByLabel(/^Key phòng/)).toHaveValue("BTA");
+  await page.getByLabel(/^Key phòng/).fill("BTR");
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("cell", { name: "Phòng Bảo trì" })).toBeVisible();
 
   await page.goto("/#nhan-su");
   await page.getByRole("button", { name: "Thêm nhân sự" }).click();
-  await page.getByLabel("Họ và Tên").fill("Nguyễn Văn An");
-  await page.getByRole("combobox", { name: "Phòng" }).click();
-  await page.getByRole("option", { name: "Phòng Bảo trì" }).click();
-  await page.getByLabel("Lương tháng (đ)").fill("20000000");
-  await page.getByRole("button", { name: "Lưu" }).click();
-  await expect(page.getByRole("cell", { name: "BTR001", exact: true })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "20.000.000", exact: true })).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Họ và Tên").fill("Nguyễn Văn An");
+  await dialog.getByLabel(/^Phòng/).selectOption({ label: "Phòng Bảo trì (BTR)" });
+  await dialog.getByLabel("Lương tháng (đ)").fill("20000000");
+  await dialog.getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByText("Đã thêm Nguyễn Văn An với mã BTR001.")).toBeVisible();
+  await expect(page.getByLabel("Lương giờ của Nguyễn Văn An")).toHaveValue("100.000");
 });
 
-test("a department with people cannot be deleted and says why", async ({ page }) => {
+test("a salary typed in the table is saved", async ({ page }) => {
+  await page.goto("/#nhan-su");
+  const salary = page.getByLabel("Lương tháng của Nguyễn Văn An");
+  await salary.fill("30.000.000");
+  await salary.press("Enter");
+  await expect(page.getByText("Đã lưu Nguyễn Văn An.")).toBeVisible();
+  await expect(page.getByLabel("Lương giờ của Nguyễn Văn An")).toHaveValue("150.000");
+});
+
+test("a department with people cannot be deleted", async ({ page }) => {
   await page.goto("/#phong-ban");
-  await page.getByRole("button", { name: "Xóa Phòng Bảo trì" }).click();
-  await page.getByRole("button", { name: "Xóa", exact: true }).click();
-  await expect(page.getByText(/còn nhân sự|nhân sự/).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xóa" })).toBeDisabled();
+  await expect(page.getByText("Còn 1 nhân sự")).toBeVisible();
 });
 
-test("the two sample files are accepted", async ({ page }) => {
+test("the sample files and a file with date-and-time cells are accepted", async ({ page }) => {
+  await reset(page);
   await page.goto("/#duyet-ot");
   await page.getByLabel("Chọn file Excel").setInputFiles(join(samples, "1 DS KY OT.xls"));
   await expect(page.getByRole("dialog", { name: "Đã nhập file" })).toBeVisible();
@@ -55,7 +95,13 @@ test("the two sample files are accepted", async ({ page }) => {
   await page.getByLabel("Chọn file Excel").setInputFiles(join(samples, "2 BCC.xls"));
   await expect(page.getByRole("dialog", { name: "Đã nhập file" })).toBeVisible();
   await page.getByRole("button", { name: "Đóng" }).click();
-  await expect(page.getByText("2 BCC.xls")).toBeVisible();
+
+  await page.goto("/#duyet-ot");
+  await page.getByRole("button", { name: "Thay file" }).click();
+  await page.getByLabel("Chọn file Excel").setInputFiles(join(fixtures, "ds-ot-datetime.xls"));
+  await expect(page.getByRole("dialog", { name: "Đã nhập file" })).toBeVisible();
+  await expect(page.getByText(/2 dòng dữ liệu/)).toBeVisible();
+  await page.getByRole("button", { name: "Đóng" }).click();
 });
 
 test("a wrong file is refused with the reason", async ({ page }) => {
@@ -63,27 +109,23 @@ test("a wrong file is refused with the reason", async ({ page }) => {
   await page.getByLabel("Chọn file Excel").setInputFiles({ name: "notes.csv", mimeType: "text/csv", buffer: Buffer.from("a,b") });
   await expect(page.getByText("Chỉ nhận file Excel")).toBeVisible();
   await page.getByRole("button", { name: "Đóng" }).click();
-  await page.getByLabel("Chọn file Excel").setInputFiles(join(samples, "2 BCC.xls"));
+  await page.goto("/#cham-cong");
+  await page.getByLabel("Chọn file Excel").setInputFiles(join(samples, "1 DS KY OT.xls"));
   await expect(page.getByRole("dialog", { name: "Không thể xử lý file" })).toBeVisible();
-  await expect(page.getByText(/cần đúng 14 cột/)).toBeVisible();
+  await expect(page.getByText(/cần đúng 54 cột/)).toBeVisible();
 });
 
 test("the sample data gives the calculation, the detail and the export", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Menu ứng dụng" }).click();
-  await page.getByRole("menuitem", { name: "Nạp dữ liệu mẫu" }).click();
-  await page.getByRole("button", { name: "Nạp dữ liệu mẫu" }).click();
-  await expect(page.getByText("Đã nạp dữ liệu mẫu.")).toBeVisible();
-
-  await nav(page, "Tính OT");
+  await reset(page);
+  await seedAll(page);
+  await go(page, /Tính OT/);
   await expect(page.getByText("Tiền OT chịu thuế", { exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "BTR001", exact: true }).first()).toBeVisible();
-  await page.getByRole("link", { name: "Đặng Thu Hoa" }).click();
-  await expect(page.getByRole("tab", { name: "Chi tiết từng lần OT" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Đặng Thu Hoa" }).click();
+  await expect(page.getByRole("link", { name: "Chi tiết từng lần OT" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Xem cách tính" }).first().click();
   await expect(page.getByRole("dialog", { name: "Chi tiết tính OT" })).toBeVisible();
   await page.getByRole("button", { name: "Đóng" }).click();
-
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Xuất Excel" }).click();
   expect((await download).suggestedFilename()).toBe("Tinh-OT-2026-11.xlsx");
@@ -91,57 +133,116 @@ test("the sample data gives the calculation, the detail and the export", async (
 
 test("the month can be changed", async ({ page }) => {
   await page.goto("/#tinh-ot");
-  await page.getByRole("combobox", { name: "Tháng đang xem" }).click();
-  await page.getByRole("option", { name: "Tháng 7/2026" }).click();
+  await page.getByLabel("Tháng đang xem").selectOption({ label: "Tháng 7/2026" });
   await expect(page.getByText("giờ trong tháng 7/2026")).toBeVisible();
+});
+
+test("deleting either file resets the calculation", async ({ page }) => {
+  await page.goto("/#duyet-ot");
+  await page.getByRole("button", { name: "Xóa file" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByText("Đã xóa file.")).toBeVisible();
+  await go(page, /Tính OT/);
+  await expect(page.getByText(/Chưa có dữ liệu để tính/)).toBeVisible();
+  await page.goto("/#du-lieu");
+  await page.getByRole("button", { name: "Nạp Duyệt OT mẫu" }).click();
+  await page.goto("/#cham-cong");
+  await page.getByRole("button", { name: "Xóa file" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
+  await go(page, /Tính OT/);
+  await expect(page.getByText(/Chưa có dữ liệu để tính/)).toBeVisible();
+});
+
+test("reset asks only when something changed after the sample was added", async ({ page }) => {
+  await reset(page);
+  await seedAll(page);
+  await page.getByRole("button", { name: "Đặt lại dữ liệu" }).click();
+  await expect(page.getByText("Đã đặt lại dữ liệu về ban đầu.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await seed(page, "Phòng ban");
+  await page.goto("/#ngay-le");
+  await page.getByRole("button", { name: "25/12" }).click();
+  await page.getByLabel("Tên ngày lễ").fill("Giáng sinh");
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await page.goto("/#du-lieu");
+  await page.getByRole("button", { name: "Đặt lại dữ liệu" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Bạn đã có thay đổi");
+  await page.getByRole("dialog").getByRole("button", { name: "Hủy" }).click();
+  await expect(page.getByRole("button", { name: "Đặt lại dữ liệu" })).toBeEnabled();
+});
+
+test("every person can be selected and deleted at once", async ({ page }) => {
+  await reset(page);
+  await seedAll(page);
+  await page.goto("/#nhan-su");
+  await page.getByLabel("Chọn tất cả").check();
+  await page.getByRole("button", { name: "Xóa đã chọn (45)" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByText("Đã xóa 45 nhân sự.")).toBeVisible();
+  await expect(page.getByText("0–0 / 0")).toBeVisible();
+  await page.goto("/#phong-ban");
+  await page.getByLabel("Chọn tất cả").check();
+  await page.getByRole("button", { name: "Xóa đã chọn (9)" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByText("Đã xóa 9 phòng.")).toBeVisible();
 });
 
 test("rules can be changed, are validated, and leaving asks first", async ({ page }) => {
   await page.goto("/#quy-tac-ot");
-  const month = page.getByLabel("Mốc OT tháng (giờ)");
+  const month = page.getByLabel(/^Mỗi tháng/);
   await month.fill("30");
-  await page.getByRole("tab", { name: "Nhân sự" }).click();
+  await page.getByRole("link", { name: /Nhân sự/ }).click();
   await expect(page.getByRole("dialog", { name: "Có thay đổi chưa lưu" })).toBeVisible();
-  await page.getByRole("button", { name: "Hủy" }).click();
-  await month.fill("0");
+  await page.getByRole("dialog").getByRole("button", { name: "Hủy" }).click();
+  await month.fill("");
   await page.getByRole("button", { name: "Lưu", exact: true }).click();
-  await expect(page.getByText(/Quy tắc OT không hợp lệ/)).toBeVisible();
+  await expect(page.getByText("Mọi giá trị phải là số lớn hơn 0.")).toBeVisible();
   await month.fill("30");
   await page.getByRole("button", { name: "Lưu", exact: true }).click();
-  await expect(page.getByText(/Đã lưu quy tắc OT/)).toBeVisible();
+  await expect(page.getByText(/Đã lưu quy tắc OT/).first()).toBeVisible();
 });
 
-test("holidays can be added as a range and removed", async ({ page }) => {
+test("holidays are marked on the calendar and added as a range", async ({ page }) => {
   await page.goto("/#ngay-le");
-  await page.getByRole("button", { name: "Thêm ngày lễ" }).click();
+  await expect(page.getByRole("button", { name: "2/9, Quốc khánh" })).toHaveClass(/hol/);
+  await page.getByRole("button", { name: "Thêm khoảng ngày" }).click();
   await page.getByLabel("Tên ngày lễ").fill("Nghỉ công ty");
   await page.getByLabel("Từ ngày").fill("2026-12-24");
-  await page.getByLabel(/Đến ngày/).fill("2026-12-25");
-  await page.getByRole("button", { name: "Lưu" }).click();
-  await page.getByLabel("Tìm trong Ngày lễ").fill("công ty");
-  await expect(page.getByRole("cell", { name: "Nghỉ công ty", exact: true })).toHaveCount(2);
-  await page.getByRole("button", { name: "Xóa Nghỉ công ty" }).first().click();
-  await page.getByRole("button", { name: "Xóa", exact: true }).click();
-  await expect(page.getByRole("cell", { name: "Nghỉ công ty", exact: true })).toHaveCount(1);
+  await page.getByLabel("Đến ngày").fill("2026-12-26");
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("button", { name: "25/12, Nghỉ công ty" })).toHaveClass(/hol/);
+  await page.getByRole("button", { name: "25/12, Nghỉ công ty" }).click();
+  await page.getByRole("button", { name: "Xóa ngày lễ" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByRole("button", { name: "25/12" })).not.toHaveClass(/hol/);
+});
+
+test("the column chooser lists every column of the file", async ({ page }) => {
+  await seedAll(page);
+  await page.goto("/#duyet-ot");
+  await page.getByRole("button", { name: /^Cột/ }).click();
+  const menu = page.getByRole("group", { name: "Chọn cột hiển thị" });
+  await expect(menu.getByRole("checkbox")).toHaveCount(15);
+  await expect(menu.getByRole("checkbox").last()).toBeInViewport();
 });
 
 test("a table can be searched, sorted and paged", async ({ page }) => {
+  await seedAll(page);
   await page.goto("/#nhan-su");
   await page.getByLabel("Tìm trong Nhân sự").fill("minh duy");
-  await expect(page.getByRole("cell", { name: "Trần Minh Duy", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Trần Minh Duy", exact: true }).first()).toBeVisible();
   await page.getByLabel("Tìm trong Nhân sự").fill("");
   await page.getByRole("button", { name: "Lương tháng (đ)" }).click();
-  await page.getByRole("combobox", { name: "Số dòng mỗi trang" }).click();
-  await page.getByRole("option", { name: "25" }).click();
-  await expect(page.getByText(/1–25 \/ 45/)).toBeVisible();
+  await page.getByLabel("Số dòng mỗi trang").selectOption("25");
+  await expect(page.getByText("1–25 / 45")).toBeVisible();
   await page.getByRole("button", { name: "Trang sau" }).click();
-  await expect(page.getByText(/26–45 \/ 45/)).toBeVisible();
+  await expect(page.getByText("26–45 / 45")).toBeVisible();
 });
 
 test("the application can be stopped from the page", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Menu ứng dụng" }).click();
-  await page.getByRole("menuitem", { name: "Thoát ứng dụng" }).click();
-  await page.getByRole("button", { name: "Thoát", exact: true }).click();
+  await page.goto("/#du-lieu");
+  await page.getByRole("button", { name: "Thoát ứng dụng" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Thoát", exact: true }).click();
   await expect(page.getByText("OT Manager đã dừng")).toBeVisible();
 });

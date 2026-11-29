@@ -11,6 +11,7 @@ import (
 
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/rules"
+	"github.com/jooservices/ot-manager/internal/sample"
 	"github.com/jooservices/ot-manager/internal/store"
 )
 
@@ -33,9 +34,11 @@ func statusOf(err error) (int, string) {
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, rules.ErrInvalid):
 		return http.StatusBadRequest, "Quy tắc OT không hợp lệ: mốc và hệ số phải lớn hơn 0, mốc ngày không quá 24 giờ, mốc năm không nhỏ hơn mốc tháng."
+	case errors.Is(err, sample.ErrNeedDepartments):
+		return http.StatusBadRequest, "Hãy nạp phòng ban mẫu trước khi nạp nhân sự mẫu."
 	case errors.Is(err, store.ErrBadBackup):
 		return http.StatusBadRequest, "File sao lưu không hợp lệ hoặc của phiên bản khác."
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, sample.ErrUnknownPart):
 		return http.StatusNotFound, "Không tìm thấy dữ liệu."
 	case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrInUse):
 		return http.StatusConflict, "Dữ liệu bị trùng hoặc đang được sử dụng."

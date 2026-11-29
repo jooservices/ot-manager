@@ -1,0 +1,102 @@
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+
+export interface DialogProps {
+  title: string;
+  children?: ReactNode;
+  /** Runs when the form is submitted; returns an error message, or "" when it worked (the dialog then closes). */
+  onSubmit: () => Promise<string> | string;
+  onClose: () => void;
+  submit?: string;
+  cancel?: string;
+  danger?: boolean;
+  wide?: boolean;
+  hideCancel?: boolean;
+  /** A second action on the left, usually "Xóa". */
+  extra?: { label: string; onClick: () => void };
+}
+
+/** The one dialog of the application: title, fields, an error line and the actions. */
+export function Dialog({ title, children, onSubmit, onClose, submit = "Lưu", cancel = "Hủy", danger, wide, hideCancel, extra }: DialogProps) {
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    const message = await onSubmit();
+    if (message) setError(message);
+    else onClose();
+  };
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form className={`dialog${wide ? " dlgwide" : ""}`} noValidate role="dialog" aria-modal="true" aria-labelledby="dlgT" onSubmit={(e) => void send(e)}>
+        <h3 id="dlgT">{title}</h3>
+        {children}
+        {error && <p className="err">{error}</p>}
+        <div className="dlgact">
+          {extra && (
+            <>
+              <button type="button" className="btn danger" onClick={() => { onClose(); extra.onClick(); }}>{extra.label}</button>
+              <span className="grow" />
+            </>
+          )}
+          {!hideCancel && <button type="button" className="btn" onClick={onClose}>{cancel}</button>}
+          <button type="submit" className={`btn ${danger ? "danger" : "primary"}`}>{submit}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Asks before something that cannot be undone. */
+export function Confirm({ title, children, onYes, onClose, label = "Xóa" }: { title: string; children: ReactNode; onYes: () => void; onClose: () => void; label?: string }) {
+  return (
+    <Dialog title={title} submit={label} danger onClose={onClose} onSubmit={() => { onYes(); return ""; }}>
+      <p>{children}</p>
+    </Dialog>
+  );
+}
+
+/** Tells something and has only a close button. */
+export function Notice({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
+  return <Dialog title={title} submit="Đóng" hideCancel wide={wide} onClose={onClose} onSubmit={() => ""}>{children}</Dialog>;
+}
+
+/** The waiting layer. */
+export function Busy({ text }: { text: string }) {
+  if (!text) return null;
+  return (
+    <div className="busy" role="status" aria-live="polite">
+      <div className="spin" />
+      <p>{text}</p>
+    </div>
+  );
+}
+
+/** The toast: a short message at the bottom that goes away by itself. */
+export function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(onClose, 3600);
+    return () => clearTimeout(timer);
+  }, [message, onClose]);
+  if (!message) return null;
+  return <div className="toast" role="status">{message}</div>;
+}
+
+/** The list of messages in a dialog: a bold heading with the count, at most `max` items. */
+export function Findings({ items, kind, title, max = 8 }: { items: string[]; kind: "bad" | "warn"; title: string; max?: number }) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      <p className={`sec ${kind}`}>{title} ({items.length})</p>
+      <ul>
+        {items.slice(0, max).map((m) => <li key={m}>{m}</li>)}
+        {items.length > max && <li>…và {items.length - max} mục khác</li>}
+      </ul>
+    </>
+  );
+}

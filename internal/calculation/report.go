@@ -25,6 +25,9 @@ func (s Service) Report(ctx context.Context, month int) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	if len(d.ot) == 0 || len(d.att) == 0 {
+		return emptyReport(), nil // without both files there is nothing to calculate
+	}
 	p, err := prepare(d)
 	if err != nil {
 		return Report{}, err
@@ -34,6 +37,11 @@ func (s Service) Report(ctx context.Context, month int) (Report, error) {
 		month = months[len(months)-1]
 	}
 	return assemble(p, overtime.Calculate(p.input), month, months), nil
+}
+
+// emptyReport is the report when there is nothing to calculate.
+func emptyReport() Report {
+	return Report{Months: []int{}, Summary: []SummaryRow{}, Details: []DetailRow{}, Unregistered: []UnregisteredRow{}}
 }
 
 // monthsOf lists, ascending, the months that have rows in either file.

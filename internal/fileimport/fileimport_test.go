@@ -101,7 +101,7 @@ func TestOvertimeValidRowsKeepTheirMonth(t *testing.T) {
 }
 
 func TestOvertimeRowErrors(t *testing.T) {
-	r := overtime(otRow("", Approved, "x", 1.0, -0.1, nil))
+	r := overtime(otRow("", Approved, "x", "x", -0.1, nil))
 	for _, want := range []string{"Dòng 2: thiếu Họ và Tên.", "Dòng 2: Ngày đăng ký không hợp lệ.", "Dòng 2: giờ Bắt đầu không hợp lệ.", "Dòng 2: giờ Kết thúc không hợp lệ."} {
 		contains(t, r.Errors, want)
 	}
@@ -259,4 +259,10 @@ func TestNonFiniteNumbersAreNotNumbers(t *testing.T) {
 
 func TestNegativeAttendanceTimeIsRefused(t *testing.T) {
 	contains(t, attendance(attRow("BTR001", 46204.0, -0.5, 0.8)).Errors, "TG Đến không phải giờ hợp lệ.")
+}
+
+func TestStartAndEndMayBeFullDateTimes(t *testing.T) {
+	r := overtime(otRow("Đặng Thu Hoa", Approved, 46204.0, 46204.75, 46204.875, nil))
+	testkit.Eq(t, "errors", len(r.Errors), 0)
+	testkit.Eq(t, "overlap check uses the time of day", len(overtime(otRow("A", Approved, 46204.0, 46204.75, 46204.875, nil), otRow("A", Approved, 46204.0, 0.8, 0.9, nil)).Warnings) > 0, true)
 }

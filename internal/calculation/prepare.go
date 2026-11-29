@@ -60,6 +60,9 @@ type prepared struct {
 }
 
 func toMinute(serial, fraction float64) overtime.Minute {
+	if fraction > 1 { // a full date and time: only the time of day counts
+		fraction -= math.Floor(fraction)
+	}
 	return overtime.Minute((int64(math.Floor(serial))-excelEpoch)*minutesPerDay + int64(math.Round(fraction*minutesPerDay)))
 }
 

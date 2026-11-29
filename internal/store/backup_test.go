@@ -104,3 +104,22 @@ func TestRowCountOnAClosedStoreFails(t *testing.T) {
 		testkit.Fails(t, string(k), err)
 	}
 }
+
+func TestFingerprintFollowsTheData(t *testing.T) {
+	s := populated(t)
+	first := testkit.Must(s.Fingerprint(ctx)).At(t)
+	testkit.Eq(t, "stable", testkit.Must(s.Fingerprint(ctx)).At(t), first)
+	testkit.NoError(t, s.PutSetting(ctx, "seed_fingerprint", first))
+	testkit.Eq(t, "its own setting is left out", testkit.Must(s.Fingerprint(ctx)).At(t), first)
+	testkit.NoError(t, s.SaveHoliday(ctx, Holiday{Day: "2026-05-01", Name: "x", Src: "y"}))
+	testkit.Eq(t, "changed", testkit.Must(s.Fingerprint(ctx)).At(t) != first, true)
+	other := populated(t)
+	testkit.Eq(t, "same data, same fingerprint", testkit.Must(other.Fingerprint(ctx)).At(t), first)
+}
+
+func TestFingerprintOnAClosedStoreFails(t *testing.T) {
+	s := newStore(t)
+	testkit.NoError(t, s.Close())
+	_, err := s.Fingerprint(ctx)
+	testkit.Fails(t, "closed", err)
+}

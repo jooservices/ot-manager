@@ -16,6 +16,7 @@ import (
 	"github.com/jooservices/ot-manager/internal/calculation"
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/importer"
+	"github.com/jooservices/ot-manager/internal/maintenance"
 	"github.com/jooservices/ot-manager/internal/rules"
 	"github.com/jooservices/ot-manager/internal/sample"
 	"github.com/jooservices/ot-manager/internal/store"
@@ -115,9 +116,9 @@ func newEnv(t *testing.T) *env {
 	e.h = New(Config{
 		Departments: directory.NewDepartments(e.f), Employees: directory.NewEmployees(e.f), Holidays: directory.NewHolidays(e.f),
 		Rules: rules.New(e.f), Importer: importer.New(e.f), Calculation: calculation.New(e.f, rules.New(e.f)), Data: e.f,
-		LoadSample: func(c context.Context) error {
-			return sample.Load(c, e.st, directory.NewHolidays(e.st), importer.New(e.st))
-		},
+		Maintenance: maintenance.New(e.f, directory.NewHolidays(e.f), func(c context.Context, part string) error {
+			return sample.Seed(c, e.f, importer.New(e.f), part)
+		}),
 		Shutdown: func() { e.stopped.Store(true) },
 		Web:      fstest.MapFS{"index.html": {Data: []byte("<html>ok</html>")}},
 		Version:  "test",
@@ -165,5 +166,13 @@ func contains(t *testing.T, s, want string) {
 	t.Helper()
 	if !strings.Contains(s, want) {
 		t.Errorf("%q does not contain %q", s, want)
+	}
+}
+
+// seedAll adds the four parts of the sample data through the API.
+func (e *env) seedAll() {
+	e.t.Helper()
+	for _, part := range sample.Parts {
+		testkit.Eq(e.t, part, e.status("POST", "/api/seed/"+part, nil), http.StatusNoContent)
 	}
 }

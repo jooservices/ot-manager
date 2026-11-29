@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import { Alert, Box, CircularProgress, Container } from "@mui/material";
 import { Shell } from "./components/Shell";
 import { useLocation } from "./lib/route";
 import { Calculation } from "./screens/Calculation";
+import { Data } from "./screens/Data";
 import { Departments } from "./screens/Departments";
 import { FileScreen } from "./screens/FileScreen";
 import { Holidays } from "./screens/Holidays";
@@ -22,24 +22,19 @@ export function App() {
   }, []);
 
   if (!app.boot) {
-    return (
-      <Container sx={{ py: 12, textAlign: "center" }}>
-        {app.loadError ? <Alert severity="error">{app.loadError}</Alert> : <CircularProgress aria-label="Đang tải" />}
-      </Container>
-    );
+    return <main style={{ padding: 24 }}>{app.loadError ? <div className="alert" role="alert">{app.loadError}</div> : <div className="busy" role="status"><div className="spin" /></div>}</main>;
   }
   return (
     <Shell view={view} dirty={dirty} discard={discard}>
-      {app.loadError && <Alert severity="error" sx={{ mb: 4 }}>{app.loadError}</Alert>}
-      <Box>
-        {view === "duyet-ot" && <FileScreen kind="ot" />}
-        {view === "cham-cong" && <FileScreen kind="bcc" />}
-        {(view === "tinh-ot" || view === "tinh-ot-chi-tiet") && <Calculation tab={view} initial={params} />}
-        {view === "nhan-su" && <People initial={params} />}
-        {view === "phong-ban" && <Departments />}
-        {view === "ngay-le" && <Holidays />}
-        {view === "quy-tac-ot" && <Rules key={rulesKey} onDirty={setDirty} />}
-      </Box>
+      {app.loadError && <div className="alert" role="alert">{app.loadError}</div>}
+      {view === "duyet-ot" && <FileScreen kind="ot" />}
+      {view === "cham-cong" && <FileScreen kind="bcc" />}
+      {(view === "tinh-ot" || view === "tinh-ot-chi-tiet") && <Calculation tab={view} initial={params} />}
+      {view === "nhan-su" && <People initial={params} />}
+      {view === "phong-ban" && <Departments />}
+      {view === "ngay-le" && <Holidays />}
+      {view === "quy-tac-ot" && <Rules key={rulesKey} onDirty={setDirty} />}
+      {view === "du-lieu" && <Data />}
     </Shell>
   );
 }

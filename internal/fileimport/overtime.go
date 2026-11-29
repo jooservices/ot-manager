@@ -79,8 +79,8 @@ func makeSpan(line int, name string, row []any) (span, bool) {
 	if !ok1 || !ok2 || !ok3 {
 		return span{}, false
 	}
-	start := day*1440 + math.Round(from*1440)
-	end := day*1440 + math.Round(to*1440)
+	start := day*1440 + math.Round(timeOfDay(from)*1440)
+	end := day*1440 + math.Round(timeOfDay(to)*1440)
 	if end <= start {
 		end += 1440
 	}

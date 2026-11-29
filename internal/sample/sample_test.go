@@ -35,10 +35,18 @@ func newStore(t *testing.T) *store.Store {
 	return s
 }
 
+func seedAll(t *testing.T, st *store.Store) {
+	t.Helper()
+	testkit.NoError(t, directory.NewHolidays(st).EnsureDefaults(ctx))
+	for _, part := range Parts {
+		testkit.NoError(t, Seed(ctx, st, importer.New(st), part))
+	}
+}
+
 func loaded(t *testing.T) *store.Store {
 	t.Helper()
 	st := newStore(t)
-	testkit.NoError(t, Load(ctx, st, directory.NewHolidays(st), importer.New(st)))
+	seedAll(t, st)
 	return st
 }
 
@@ -58,10 +66,29 @@ func TestTheNextCodeContinuesAfterTheSample(t *testing.T) {
 	testkit.Eq(t, "code", emp.Code, "BTR009")
 }
 
-func TestLoadingTwiceGivesTheSameData(t *testing.T) {
+func TestSeedingTwiceChangesNothing(t *testing.T) {
 	st := loaded(t)
-	testkit.NoError(t, Load(ctx, st, directory.NewHolidays(st), importer.New(st)))
+	seedAll(t, st)
+	testkit.Eq(t, "departments", len(testkit.Must(st.Departments(ctx)).At(t)), 9)
 	testkit.Eq(t, "people", len(testkit.Must(st.Employees(ctx)).At(t)), 45)
+	testkit.Eq(t, "overtime rows", len(testkit.Must(st.Rows(ctx, store.KindOvertime, 0)).At(t)), 460)
+}
+
+func TestADepartmentTheUserAlreadyHasIsKept(t *testing.T) {
+	st := newStore(t)
+	testkit.Must(st.CreateDepartment(ctx, store.Department{Key: "XYZ", Name: "phòng bảo trì"})).At(t)
+	testkit.NoError(t, Seed(ctx, st, importer.New(st), PartDepartments))
+	depts := testkit.Must(st.Departments(ctx)).At(t)
+	testkit.Eq(t, "own department kept, same-name one not added", len(depts), 9)
+}
+
+func TestPeopleNeedTheirDepartments(t *testing.T) {
+	st := newStore(t)
+	testkit.ErrIs(t, "no departments", Seed(ctx, st, importer.New(st), PartEmployees), ErrNeedDepartments)
+}
+
+func TestAnUnknownPartIsRefused(t *testing.T) {
+	testkit.ErrIs(t, "part", Seed(ctx, newStore(t), importer.New(newStore(t)), "other"), ErrUnknownPart)
 }
 
 // The sample reproduces, for every person and month, the figures of the independent reference calculation.
@@ -88,8 +115,12 @@ func TestTheSampleMatchesTheReferenceCalculation(t *testing.T) {
 
 var errBoom = errors.New("boom")
 
-// failing fails the step named by on and otherwise behaves like a store that accepts everything.
-type failing struct{ on string }
+// failing fails the call named by on and otherwise behaves like a store that accepts everything.
+type failing struct {
+	on    string
+	depts []store.Department
+	emps  []store.Employee
+}
 
 func (f failing) fail(step string) error {
 	if f.on == step {
@@ -98,24 +129,51 @@ func (f failing) fail(step string) error {
 	return nil
 }
 
-func (f failing) Reset(context.Context) error { return f.fail("reset") }
+func (f failing) Departments(context.Context) ([]store.Department, error) {
+	return f.depts, f.fail("departments")
+}
+func (f failing) Employees(context.Context) ([]store.Employee, error) {
+	return f.emps, f.fail("employees")
+}
 func (f failing) CreateDepartment(context.Context, store.Department) (int64, error) {
-	return 1, f.fail("department")
+	return 1, f.fail("create department")
 }
 func (f failing) NextDepartmentSeq(context.Context, int64) (int64, error) { return 1, f.fail("seq") }
 func (f failing) CreateEmployee(context.Context, store.Employee) (int64, error) {
-	return 1, f.fail("employee")
+	return 1, f.fail("create employee")
 }
-func (f failing) EnsureDefaults(context.Context) error { return f.fail("holidays") }
 func (f failing) Import(_ context.Context, kind store.Kind, _ string, _ [][]any) (fileimport.Report, error) {
 	return fileimport.Report{}, f.fail("import " + string(kind))
 }
 
 func TestEveryStepReportsItsFailure(t *testing.T) {
-	for _, step := range []string{"reset", "holidays", "department", "seq", "employee", "import ot", "import bcc"} {
-		f := failing{step}
-		testkit.ErrIs(t, step, Load(ctx, f, f, f), errBoom)
+	steps := map[string]string{
+		"departments": PartDepartments, "create department": PartDepartments, "seq": PartDepartments,
+		"employees": PartEmployees, "create employee": PartEmployees, "import ot": PartOvertime, "import bcc": PartAttendance,
 	}
+	every := make([]store.Department, 9)
+	for i, d := range loadedDepartments() {
+		every[i] = store.Department{ID: int64(i + 1), Key: d}
+	}
+	for step, part := range steps {
+		f := failing{on: step, depts: every}
+		if step == "departments" || step == "create department" || step == "seq" {
+			f.depts = nil
+		}
+		testkit.ErrIs(t, step, Seed(ctx, f, f, part), errBoom)
+	}
+}
+
+func loadedDepartments() []string {
+	var d data
+	if err := json.Unmarshal(embedded, &d); err != nil {
+		panic(err)
+	}
+	keys := make([]string, len(d.Departments))
+	for i, x := range d.Departments {
+		keys[i] = x.Key
+	}
+	return keys
 }
 
 type refusing struct{ failing }
@@ -126,7 +184,7 @@ func (refusing) Import(context.Context, store.Kind, string, [][]any) (fileimport
 
 func TestARefusedFileIsAnError(t *testing.T) {
 	r := refusing{}
-	err := Load(ctx, r, r, r)
+	err := Seed(ctx, r, r, PartOvertime)
 	testkit.ErrIs(t, "refused", err, errRefused)
 	if !strings.Contains(err.Error(), "Dòng 2: x") {
 		t.Errorf("error = %v", err)
@@ -138,5 +196,10 @@ func TestADamagedDataFileIsAnError(t *testing.T) {
 	unmarshal = func([]byte, any) error { return errBoom }
 	t.Cleanup(func() { unmarshal = old })
 	f := failing{}
-	testkit.ErrIs(t, "decode", Load(ctx, f, f, f), errBoom)
+	testkit.ErrIs(t, "decode", Seed(ctx, f, f, PartOvertime), errBoom)
+}
+
+func TestPeopleReportAFailureToReadTheDepartments(t *testing.T) {
+	f := failing{on: "departments"}
+	testkit.ErrIs(t, "departments", Seed(ctx, f, f, PartEmployees), errBoom)
 }

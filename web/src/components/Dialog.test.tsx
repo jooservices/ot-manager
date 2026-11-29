@@ -1,0 +1,108 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { Busy, Confirm, Dialog, Findings, Notice, Toast } from "./Dialog";
+
+describe("Dialog", () => {
+  it("closes when saving worked", async () => {
+    const onClose = vi.fn();
+    render(<Dialog title="Thêm" onSubmit={async () => ""} onClose={onClose}>fields</Dialog>);
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+  it("stays open and shows the message when saving fails", async () => {
+    const onClose = vi.fn();
+    render(<Dialog title="Thêm" wide onSubmit={() => "Nhập họ và tên."} onClose={onClose}>fields</Dialog>);
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(await screen.findByText("Nhập họ và tên.")).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Hủy" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+  it("closes with Escape and with a click on the background, but not on the dialog", async () => {
+    const onClose = vi.fn();
+    const { container } = render(<Dialog title="Thêm" onSubmit={() => ""} onClose={onClose}>fields</Dialog>);
+    await userEvent.click(screen.getByRole("dialog"));
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.keyboard("a");
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await userEvent.pointer({ keys: "[MouseLeft]", target: container.querySelector(".overlay") as Element });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+  it("offers a second action, a custom label and no cancel", async () => {
+    const extra = vi.fn();
+    const onClose = vi.fn();
+    render(<Dialog title="Ngày lễ" submit="Đóng" cancel="Bỏ" danger hideCancel extra={{ label: "Xóa ngày lễ", onClick: extra }} onSubmit={() => ""} onClose={onClose}>x</Dialog>);
+    expect(screen.queryByRole("button", { name: "Bỏ" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Xóa ngày lễ" }));
+    expect(extra).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+  it("uses the primary look and the default labels unless told otherwise", () => {
+    render(<Dialog title="Hỏi" onSubmit={() => ""} onClose={() => undefined}>x</Dialog>);
+    expect(screen.getByRole("button", { name: "Lưu" })).toHaveClass("primary");
+    expect(screen.getByRole("button", { name: "Hủy" })).toBeVisible();
+  });
+});
+
+describe("Confirm and Notice", () => {
+  it("confirms or cancels", async () => {
+    const onYes = vi.fn();
+    const onClose = vi.fn();
+    render(<Confirm title="Xóa" label="Xóa ngay" onYes={onYes} onClose={onClose}>Chắc chắn?</Confirm>);
+    await userEvent.click(screen.getByRole("button", { name: "Xóa ngay" }));
+    expect(onYes).toHaveBeenCalledOnce();
+  });
+  it("has a default label", () => {
+    render(<Confirm title="Xóa" onYes={() => undefined} onClose={() => undefined}>x</Confirm>);
+    expect(screen.getByRole("button", { name: "Xóa" })).toHaveClass("danger");
+  });
+  it("only informs", async () => {
+    const onClose = vi.fn();
+    render(<Notice title="Xong" wide onClose={onClose}>nội dung</Notice>);
+    await userEvent.click(screen.getByRole("button", { name: "Đóng" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("Busy and Toast", () => {
+  it("shows the waiting layer only with a text", () => {
+    const { rerender } = render(<Busy text="Đang xử lý" />);
+    expect(screen.getByText("Đang xử lý")).toBeVisible();
+    rerender(<Busy text="" />);
+    expect(screen.queryByText("Đang xử lý")).toBeNull();
+  });
+  it("shows a message and asks to close it after a while", () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    const { rerender } = render(<Toast message="Đã lưu" onClose={onClose} />);
+    expect(screen.getByText("Đã lưu")).toBeVisible();
+    vi.advanceTimersByTime(3700);
+    expect(onClose).toHaveBeenCalledOnce();
+    rerender(<Toast message="" onClose={onClose} />);
+    expect(screen.queryByText("Đã lưu")).toBeNull();
+    vi.advanceTimersByTime(5000);
+    expect(onClose).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+});
+
+describe("Findings", () => {
+  it("shows nothing for an empty list", () => {
+    const { container } = render(<Findings items={[]} kind="bad" title="Lỗi" />);
+    expect(container).toBeEmptyDOMElement();
+  });
+  it("shows the first few and counts the rest", () => {
+    render(<Findings items={["a", "b", "c"]} kind="warn" title="Cảnh báo" max={2} />);
+    expect(screen.getByText("Cảnh báo (3)")).toBeVisible();
+    expect(screen.getByText("…và 1 mục khác")).toBeVisible();
+    expect(screen.queryByText("c")).toBeNull();
+  });
+  it("shows a short list in full", () => {
+    render(<Findings items={["x"]} kind="bad" title="Lỗi" />);
+    expect(screen.getByText("x")).toBeVisible();
+    expect(screen.queryByText(/mục khác/)).toBeNull();
+  });
+});

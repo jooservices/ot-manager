@@ -83,8 +83,9 @@ func TestLateRegistrationsAndMissingSalariesAreCounted(t *testing.T) {
 	w := newWorld(t)
 	w.hire("BTR001", "Đặng Thu Hoa", 0)
 	w.load(store.KindOvertime, rowOf(jul, otCells("Đặng Thu Hoa", fileimport.Approved, wed1Jul, hm(18, 0), hm(19, 0), thu2Jul+0.5)))
+	w.load(store.KindAttendance, rowOf(jul, attCells("BTR001", wed1Jul, hm(17, 0), hm(20, 0))))
 	q := w.report(0).Quality
-	testkit.Eq(t, "quality", q, Quality{NoSalary: 1, Late: 1})
+	testkit.Eq(t, "quality", q, Quality{NoSalary: 1, Late: 1, Unregistered: 1})
 }
 
 func TestHoursOverTheDayCapAreTaxable(t *testing.T) {

@@ -23,7 +23,7 @@ export const vnToIso = (text: string): string => {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : "";
 };
 
-export const weekdayNames = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"] as const;
+export const weekdayNames = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"] as const;
 
 /** 202607 -> "Tháng 7/2026". */
 export const monthLabel = (month: number): string => `Tháng ${month % 100}/${Math.floor(month / 100)}`;

@@ -212,11 +212,13 @@ func TestAFailureToPrintStopsTheApplication(t *testing.T) {
 
 func TestTheSampleDataCanBeLoadedThroughTheApplication(t *testing.T) {
 	r := start(t, context.Background(), nil)
-	req := testkit.Must(http.NewRequest("POST", r.base+"/api/sample", nil)).At(t)
-	resp := testkit.Must(http.DefaultClient.Do(req)).At(t)
-	_ = resp.Body.Close()
-	testkit.Eq(t, "status", resp.StatusCode, http.StatusNoContent)
-	req = testkit.Must(http.NewRequest("POST", r.base+"/api/shutdown", nil)).At(t)
+	for _, part := range []string{"departments", "employees", "ot", "bcc"} {
+		req := testkit.Must(http.NewRequest("POST", r.base+"/api/seed/"+part, nil)).At(t)
+		resp := testkit.Must(http.DefaultClient.Do(req)).At(t)
+		_ = resp.Body.Close()
+		testkit.Eq(t, part, resp.StatusCode, http.StatusNoContent)
+	}
+	req := testkit.Must(http.NewRequest("POST", r.base+"/api/shutdown", nil)).At(t)
 	_ = testkit.Must(http.DefaultClient.Do(req)).At(t).Body.Close()
 	testkit.NoError(t, r.wait(t))
 }

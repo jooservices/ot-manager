@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/fileimport"
+	"github.com/jooservices/ot-manager/internal/maintenance"
 	"github.com/jooservices/ot-manager/internal/store"
 	"github.com/jooservices/ot-manager/internal/testkit"
 )
@@ -85,6 +87,7 @@ func TestFileRoutesRefuseBadInput(t *testing.T) {
 	testkit.Eq(t, "bad month", e.status("GET", "/api/data/ot?month=abc", nil), http.StatusBadRequest)
 	testkit.Eq(t, "month out of range", e.status("GET", "/api/data/ot?month=202613", nil), http.StatusBadRequest)
 	testkit.Eq(t, "month zero", e.status("GET", "/api/data/ot?month=202600", nil), http.StatusBadRequest)
+	testkit.Eq(t, "month 0 means the latest", e.status("GET", "/api/calculation?month=0", nil), http.StatusOK)
 	testkit.Eq(t, "year too old", e.status("GET", "/api/data/ot?month=100001", nil), http.StatusBadRequest)
 	testkit.Eq(t, "month on calculation", e.status("GET", "/api/calculation?month=x", nil), http.StatusBadRequest)
 	testkit.Eq(t, "month on export", e.status("GET", "/api/export?month=x", nil), http.StatusBadRequest)
@@ -111,7 +114,7 @@ func TestCorruptStoredRowsAreAnError(t *testing.T) {
 
 func TestSampleCalculationAndExport(t *testing.T) {
 	e := newEnv(t)
-	testkit.Eq(t, "sample", e.status("POST", "/api/sample", nil), http.StatusNoContent)
+	e.seedAll()
 	b := decode[bootstrap](t, e.call("GET", "/api/bootstrap", nil))
 	testkit.Eq(t, "sample loaded", [3]int{len(b.Departments), len(b.Employees), len(b.Months)}, [3]int{9, 45, 5})
 	calc := e.call("GET", "/api/calculation?month=202611", nil)
@@ -141,13 +144,14 @@ func TestCalculationAndExportReportStoreFailures(t *testing.T) {
 func TestExportFailsWhenTheRulesCannotBeRead(t *testing.T) {
 	e := newEnv(t)
 	testkit.NoError(t, e.st.ReplaceFile(ctx, store.KindOvertime, "ot.xls", []store.Row{{Month: 202607, Data: "[]"}}))
+	testkit.NoError(t, e.st.ReplaceFile(ctx, store.KindAttendance, "bcc.xls", []store.Row{{Month: 202607, Data: "[]"}}))
 	e.f.fail["settings"] = 2
 	testkit.Eq(t, "export", e.status("GET", "/api/export", nil), http.StatusInternalServerError)
 }
 
 func TestBackupAndRestore(t *testing.T) {
 	e := newEnv(t)
-	e.call("POST", "/api/sample", nil)
+	e.seedAll()
 	backup := e.call("GET", "/api/backup", nil)
 	testkit.Eq(t, "backup", backup.Code, http.StatusOK)
 	testkit.Eq(t, "sqlite file", backup.Body.String()[:15], "SQLite format 3")
@@ -279,4 +283,27 @@ func TestARequestTheBrowserAbandonedIsNotAnError(t *testing.T) {
 	e.h.ServeHTTP(w, r)
 	testkit.Eq(t, "nothing logged", len(e.logs), 0)
 	testkit.Eq(t, "nothing written", w.Body.Len(), 0)
+}
+
+func TestSampleDataResetAndState(t *testing.T) {
+	e := newEnv(t)
+	testkit.NoError(t, directory.NewHolidays(e.st).EnsureDefaults(ctx))
+	testkit.Eq(t, "fresh", decode[maintenance.State](t, e.call("GET", "/api/state", nil)), maintenance.State{Empty: true})
+	e.seedAll()
+	testkit.Eq(t, "seeded", decode[maintenance.State](t, e.call("GET", "/api/state", nil)), maintenance.State{Pristine: true})
+	testkit.Eq(t, "changed", e.status("POST", "/api/holidays", holidayInput{Day: "2026-12-25", Name: "x"}), http.StatusOK)
+	testkit.Eq(t, "not pristine", decode[maintenance.State](t, e.call("GET", "/api/state", nil)), maintenance.State{})
+	testkit.Eq(t, "reset", e.status("POST", "/api/reset", nil), http.StatusNoContent)
+	testkit.Eq(t, "empty again", decode[maintenance.State](t, e.call("GET", "/api/state", nil)), maintenance.State{Empty: true})
+}
+
+func TestSeedingErrorsAreMapped(t *testing.T) {
+	e := newEnv(t)
+	testkit.Eq(t, "unknown part", e.status("POST", "/api/seed/other", nil), http.StatusNotFound)
+	w := e.call("POST", "/api/seed/employees", nil)
+	testkit.Eq(t, "people before departments", w.Code, http.StatusBadRequest)
+	contains(t, e.errorMessage(w), "phòng ban mẫu")
+	e.f.fail["employees"] = 1
+	testkit.Eq(t, "state fails", e.status("GET", "/api/state", nil), http.StatusInternalServerError)
+	testkit.Eq(t, "reset fails", e.status("POST", "/api/reset", nil), http.StatusNoContent)
 }

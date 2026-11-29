@@ -281,7 +281,13 @@ func (a *api) export(r *http.Request) (any, error) {
 	return download{export.Filename(report.Month), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data}, err
 }
 
-func (a *api) sample(r *http.Request) (any, error) { return nil, a.LoadSample(r.Context()) }
+func (a *api) seed(r *http.Request) (any, error) {
+	return nil, a.Maintenance.Seed(r.Context(), r.PathValue("part"))
+}
+
+func (a *api) reset(r *http.Request) (any, error) { return nil, a.Maintenance.Reset(r.Context()) }
+
+func (a *api) state(r *http.Request) (any, error) { return a.Maintenance.State(r.Context()) }
 
 func (a *api) backup(r *http.Request) (any, error) {
 	data, err := a.Data.Backup(r.Context())

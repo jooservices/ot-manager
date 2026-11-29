@@ -1,0 +1,233 @@
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Icon, type IconName } from "../icons";
+import {
+  type Col, type DateRange, type Filter, type FilterValues, filterActive, filterRows, isDateFilter, nextSort, pageCount, pageRows, searchRows, sortRows, tableState,
+} from "../lib/tableLogic";
+
+export const PAGE_SIZES = [10, 25, 50] as const;
+
+export interface Selection {
+  selected: ReadonlySet<string>;
+  onChange: (next: Set<string>) => void;
+}
+
+export interface TableProps<R> {
+  /** Identifies the table: its search, filters, sort and columns are remembered under this name. */
+  id: string;
+  label: string;
+  cols: Col<R>[];
+  rows: R[];
+  rowKey: (row: R) => string;
+  /** What the search box looks at. */
+  text: (row: R) => string;
+  filters?: Filter<R>[];
+  /** How many leading columns stay in place while the others scroll. */
+  pin?: number;
+  pinW?: [number, number];
+  /** Shows the column chooser; `hidden` lists the columns that start hidden. */
+  chooser?: boolean;
+  hidden?: string[];
+  toolbar?: ReactNode;
+  rowClass?: (row: R) => string;
+  /** Adds a checkbox to each row (in the first column) and one in the header that selects every filtered row. */
+  select?: Selection;
+}
+
+/** One table for the whole application: search, filter row, column chooser, sort, totals, paging. */
+export function Table<R>(props: TableProps<R>) {
+  const { id, label, cols, rows, rowKey, text, filters = [], pin = 0, pinW = [56, 96], chooser, hidden = [], toolbar, rowClass, select } = props;
+  const state = tableState(id);
+  const [, redraw] = useState(0);
+  const update = (patch: Partial<typeof state>) => {
+    Object.assign(state, patch);
+    redraw((n) => n + 1);
+  };
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && setMenuOpen(false);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [menuOpen]);
+
+  const defaultCols = useMemo(() => cols.map((c) => c.label).filter((l) => !hidden.includes(l)), [cols, hidden]);
+  const chosen = new Set(state.cols ?? defaultCols);
+  const visible = cols.map((_c, i) => i).filter((i) => !chooser || i < pin || chosen.has(cols[i]?.label as string));
+
+  const found = useMemo(() => filterRows(searchRows(rows, state.q.trim(), text), filters, state.f), [rows, state.q, state.f, text, filters]);
+  const sorted = useMemo(() => sortRows(found, state.sort >= 0 ? cols[state.sort]?.sort : undefined, state.dir), [found, state.sort, state.dir, cols]);
+  const pages = pageCount(sorted.length, state.size);
+  const page = Math.min(state.page, pages - 1);
+  const shown = pageRows(sorted, page, state.size);
+  const hasTotals = cols.some((c) => c.total);
+  const pc = (k: number) => (k < pin ? `pin${k + 1}` : "");
+  const cls = (...names: (string | undefined)[]) => names.filter(Boolean).join(" ");
+  const anyFilter = state.q !== "" || Object.values(state.f).some(filterActive);
+
+  const setFilter = (name: string, value: string | DateRange) => update({ f: { ...state.f, [name]: value }, page: 0 });
+  const toggle = (label: string) => update({ cols: chosen.has(label) ? [...chosen].filter((l) => l !== label) : [...chosen, label] });
+
+  const rowKeys = sorted.map(rowKey);
+  const allSelected = rowKeys.length > 0 && rowKeys.every((k) => select?.selected.has(k));
+  const toggleAll = () => select?.onChange(allSelected ? new Set() : new Set(rowKeys));
+  const toggleRow = (k: string) => {
+    const next = new Set(select?.selected);
+    if (!next.delete(k)) next.add(k);
+    select?.onChange(next);
+  };
+
+  return (
+    <>
+      <div className="toolbar">
+        <label className="search">
+          <Icon name="search" />
+          <input type="search" placeholder="Tìm kiếm" autoComplete="off" aria-label={`Tìm trong ${label}`} value={state.q} onChange={(e) => update({ q: e.target.value, page: 0 })} />
+        </label>
+        {toolbar}
+        {chooser && (
+          <div className="menu-wrap" ref={menu}>
+            <button className="btn" type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
+              <Icon name="cols" />Cột ({visible.length}/{cols.length})
+            </button>
+            {menuOpen && (
+              <div className="menu" role="group" aria-label="Chọn cột hiển thị">
+                <div className="acts">
+                  <button className="btn" type="button" onClick={() => update({ cols: cols.map((c) => c.label) })}>Tất cả</button>
+                  <button className="btn" type="button" onClick={() => update({ cols: null })}>Mặc định</button>
+                </div>
+                {cols.map((c, i) => (
+                  <label key={c.label}>
+                    <input type="checkbox" checked={i < pin || chosen.has(c.label)} disabled={i < pin} onChange={() => toggle(c.label)} /> {c.label}
+                    {c.note && <small className="muted"> ({c.note})</small>}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <span className="count">{sorted.length === rows.length ? `${sorted.length} dòng` : `${sorted.length} / ${rows.length} dòng`}</span>
+      </div>
+      {filters.length > 0 && (
+        <div className="filters">
+          <span className="flabel">Bộ lọc</span>
+          {filters.map((f) => {
+            const v = state.f[f.label];
+            if (isDateFilter(f)) {
+              const range = typeof v === "object" ? v : { a: "", b: "" };
+              return (
+                <label className="inline" key={f.label}>
+                  {f.label} từ <input type="date" className="cellin wide" aria-label={`${f.label} từ`} value={range.a} onChange={(e) => setFilter(f.label, { ...range, a: e.target.value })} />
+                  đến <input type="date" className="cellin wide" aria-label={`${f.label} đến`} value={range.b} onChange={(e) => setFilter(f.label, { ...range, b: e.target.value })} />
+                </label>
+              );
+            }
+            return (
+              <label className="inline" key={f.label}>
+                {f.label}{" "}
+                <select className="cellin wide" aria-label={f.label} value={typeof v === "string" ? v : ""} onChange={(e) => setFilter(f.label, e.target.value)}>
+                  <option value="">Tất cả</option>
+                  {f.options().map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                </select>
+              </label>
+            );
+          })}
+          <button className="link" type="button" onClick={() => update({ q: "", f: {}, page: 0 })} hidden={!anyFilter}>Xóa bộ lọc</button>
+        </div>
+      )}
+      <div className="tablewrap" style={{ "--w1": `${pinW[0]}px`, "--w2": `${pinW[1]}px` } as CSSProperties}>
+        <table aria-label={label}>
+          <thead>
+            <tr>
+              {visible.map((i, k) => {
+                const c = cols[i] as Col<R>;
+                const sortAttr = state.sort === i ? { "aria-sort": state.dir === 1 ? ("ascending" as const) : ("descending" as const) } : {};
+                return (
+                  <th key={c.label} className={cls(c.cls, pc(k))} {...sortAttr}>
+                    {select && k === 0 && (
+                      <span className="plain selhead">
+                        <input type="checkbox" className="selall" aria-label="Chọn tất cả" checked={allSelected} onChange={toggleAll} />
+                        {c.label}
+                      </span>
+                    )}
+                    {!(select && k === 0) && c.sort && (
+                      <button type="button" title={c.tip} onClick={() => update(nextSort({ sort: state.sort, dir: state.dir }, i))}>{c.label}<Icon name="up" /></button>
+                    )}
+                    {!(select && k === 0) && !c.sort && <span className="plain" title={c.tip}>{c.label}</span>}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r, n) => (
+              <tr key={rowKey(r)} className={rowClass?.(r) || undefined}>
+                {visible.map((i, k) => {
+                  const c = cols[i] as Col<R>;
+                  return (
+                    <td key={c.label} className={cls(c.cls, pc(k))}>
+                      {select && k === 0 ? (
+                        <label className="rowchk">
+                          <input type="checkbox" aria-label={`Chọn dòng ${page * state.size + n + 1}`} checked={select.selected.has(rowKey(r))} onChange={() => toggleRow(rowKey(r))} />
+                          {c.cell(r, page * state.size + n + 1)}
+                        </label>
+                      ) : (
+                        c.cell(r, page * state.size + n + 1)
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+          {hasTotals && (
+            <tfoot>
+              <tr>
+                {visible.map((i, k) => {
+                  const c = cols[i] as Col<R>;
+                  return <td key={c.label} className={cls(c.cls, pc(k))}>{k === 0 ? "Tổng" : c.total?.(sorted)}</td>;
+                })}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+        {sorted.length === 0 && <div className="empty">Không có dòng nào.</div>}
+      </div>
+      <div className="pager">
+        <label>
+          Số dòng mỗi trang{" "}
+          <select aria-label="Số dòng mỗi trang" value={state.size} onChange={(e) => update({ size: Number(e.target.value), page: 0 })}>
+            {PAGE_SIZES.map((n) => <option key={n}>{n}</option>)}
+          </select>
+        </label>
+        <span>{sorted.length ? page * state.size + 1 : 0}–{Math.min(sorted.length, (page + 1) * state.size)} / {sorted.length}</span>
+        <span className="nav2">
+          <button type="button" aria-label="Trang trước" disabled={page === 0} onClick={() => update({ page: page - 1 })}><Icon name="prev" /></button>
+          <button type="button" aria-label="Trang sau" disabled={page >= pages - 1} onClick={() => update({ page: page + 1 })}><Icon name="next" /></button>
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** A full page of the demo: heading, optional banner, and one card with the table. */
+export function Head({ title, sub }: { title: string; sub: ReactNode }) {
+  return (
+    <div className="head">
+      <h2>{title}</h2>
+      <p>{sub}</p>
+    </div>
+  );
+}
+
+/** An icon button, as in every table. */
+export function IconButton({ label, icon, danger, onClick, disabled }: { label: string; icon: IconName; danger?: boolean; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button className={`ibtn${danger ? " danger" : ""}`} type="button" title={label} aria-label={label} onClick={onClick} disabled={disabled}>
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+export type { FilterValues };

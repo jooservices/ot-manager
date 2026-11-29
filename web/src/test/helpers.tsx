@@ -1,10 +1,10 @@
-import { render } from "@testing-library/react";
-import { ThemeProvider } from "@mui/material";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { vi } from "vitest";
-import { Toast } from "../components/Dialogs";
+import { Toast } from "../components/Dialog";
+import { forgetTables } from "../lib/tableLogic";
 import { AppProvider, useApp } from "../state/AppState";
-import { theme } from "../theme";
 import { boot, report } from "./fixtures";
 
 export type Handler = (body: unknown, url: string) => { status?: number; body?: unknown };
@@ -17,6 +17,7 @@ export function stubApi(routes: Routes = {}): { calls: string[]; bodies: unknown
   const all: Routes = {
     "GET /api/bootstrap": { body: boot() },
     "GET /api/calculation": { body: report() },
+    "GET /api/state": { body: { empty: false, pristine: false } },
     ...routes,
   };
   vi.stubGlobal(
@@ -33,46 +34,54 @@ export function stubApi(routes: Routes = {}): { calls: string[]; bodies: unknown
       return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), { status });
     }),
   );
+  forgetTables();
   return { calls, bodies };
 }
 
-/** Shows the toast the way the shell does, so a test can see what the screen said. */
-function ToastHost({ children }: { children: ReactElement }) {
+/** Shows the screen once the data has arrived (the application does the same) and the toast the way the shell does. */
+function ToastHost({ children, gate }: { children: ReactElement; gate: boolean }) {
   const app = useApp();
   return (
     <>
-      {children}
+      {app.boot || !gate ? children : null}
       <Toast message={app.toast} onClose={app.clearToast} />
     </>
   );
 }
 
-/** Renders a screen inside the theme and the application state. */
-export const renderScreen = (ui: ReactElement) =>
+/** Renders a screen inside the application state. */
+export const renderScreen = (ui: ReactElement, gate = true) =>
   render(
-    <ThemeProvider theme={theme}>
-      <AppProvider>
-        <ToastHost>{ui}</ToastHost>
-      </AppProvider>
-    </ThemeProvider>,
+    <AppProvider>
+      <ToastHost gate={gate}>{ui}</ToastHost>
+    </AppProvider>,
   );
+
+/** The rows of the body of a table, by its accessible name. */
+export const bodyRows = (name: string): HTMLElement[] => {
+  return [...screen.getByRole("table", { name }).querySelectorAll("tbody tr")] as HTMLElement[];
+};
 
 /** Shows every column of a table and sorts by each one, so that every column's value is read. */
 export async function exerciseTable(name: string): Promise<void> {
-  const { screen, within, waitFor } = await import("@testing-library/react");
-  const { default: userEvent } = await import("@testing-library/user-event");
   const table = () => screen.getByRole("table", { name });
-  await userEvent.click(within(table().parentElement?.parentElement as HTMLElement).getByRole("button", { name: "Chọn cột hiển thị" }));
-  for (const item of await screen.findAllByRole("menuitem")) {
-    if (!item.querySelector("input")?.checked && item.getAttribute("aria-disabled") !== "true") await userEvent.click(item);
+  const box = table().closest(".card") as HTMLElement;
+  const chooser = within(box).queryByRole("button", { name: /^Cột/ });
+  if (chooser) {
+    await userEvent.click(chooser);
+    await userEvent.click(within(box).getByRole("button", { name: "Tất cả" }));
+    await userEvent.click(chooser);
   }
-  await userEvent.keyboard("{Escape}");
-  await waitFor(() => expect(screen.queryByRole("menuitem")).toBeNull());
   for (const header of within(table()).getAllByRole("columnheader")) {
     const button = within(header).queryByRole("button");
-    if (button) await userEvent.click(button);
+    if (button) {
+      await userEvent.click(button);
+      await userEvent.click(button);
+      await userEvent.click(button);
+    }
   }
-  const search = screen.getByLabelText(`Tìm trong ${name}`);
+  const search = within(box).getByLabelText(`Tìm trong ${name}`);
   await userEvent.type(search, "a");
   await userEvent.clear(search);
+  await waitFor(() => expect(table()).toBeInTheDocument());
 }

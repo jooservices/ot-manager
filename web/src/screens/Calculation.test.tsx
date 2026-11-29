@@ -13,28 +13,25 @@ afterEach(() => {
 const openSummary = async (body = report()) => {
   stubApi({ "GET /api/calculation": { body } });
   renderScreen(<Calculation tab="tinh-ot" initial={{}} />);
-  await screen.findByRole("cell", { name: "BTR002" });
+  await screen.findByRole("table", { name: "Tổng hợp theo người" });
 };
 const openDetail = async (initial: Record<string, string> = {}, body = report()) => {
   stubApi({ "GET /api/calculation": { body } });
   renderScreen(<Calculation tab="tinh-ot-chi-tiet" initial={initial} />);
-  await screen.findByRole("tab", { name: "Chi tiết từng lần OT" });
   await screen.findByRole("table", { name: "Chi tiết từng lần OT" });
 };
-const choose = async (label: string, option: string) => {
-  await userEvent.click(screen.getByRole("combobox", { name: label }));
-  await userEvent.click(await screen.findByRole("option", { name: option }));
-};
+const pick = (label: string, value: string) => userEvent.selectOptions(screen.getByLabelText(label), value);
 
 describe("Calculation summary", () => {
-  it("shows the totals, the note about the year and the table", async () => {
+  it("shows the totals, the note about the year, the findings and the table", async () => {
     await openSummary();
-    expect(screen.getAllByText("2,50").length).toBeGreaterThan(0);
+    expect(screen.getByText("giờ trong tháng 8/2026")).toBeVisible();
     expect(screen.getByText("375.000 đ")).toBeVisible();
     expect(screen.getByText("75.000 đ")).toBeVisible();
-    expect(screen.getByText(/Lũy kế năm chỉ tính từ dữ liệu đã nạp \(từ 01\/07\/2026\)/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Đặng Thu Hoa" })).toHaveAttribute("href", "#tinh-ot-chi-tiet?emp=1");
+    expect(screen.getByText(/Lũy kế năm chỉ tính từ dữ liệu đã nạp \(từ 01\/07\/2026\), nên mốc 200 giờ\/năm/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Xuất Excel" })).toHaveAttribute("href", "/api/export?month=202608");
+    expect(screen.getByRole("link", { name: "Tổng hợp theo người" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("—", { selector: "td" })).toBeVisible();
   });
 
   it("lists what needs a look and goes to it", async () => {
@@ -52,12 +49,17 @@ describe("Calculation summary", () => {
   it("lists the days of presence outside hours that no registration covers", async () => {
     await openSummary();
     await userEvent.click(screen.getByRole("button", { name: "Xem danh sách" }));
-    const dialog = await screen.findByRole("dialog", { name: "Có mặt ngoài giờ, không đăng ký OT" });
-    expect(within(dialog).getByText("04/08/2026")).toBeVisible();
-    expect(within(dialog).getByText("08:00–19:30")).toBeVisible();
-    await exerciseTable("Có mặt ngoài giờ");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Đóng" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Có mặt ngoài giờ, không đăng ký OT" }));
+    expect(dialog.getByText("04/08/2026")).toBeVisible();
+    expect(dialog.getByText("08:00–19:30")).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Đóng" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says when the list of presence is empty", async () => {
+    await openSummary(report({ unregistered: [] }));
+    await userEvent.click(screen.getByRole("button", { name: "Xem danh sách" }));
+    expect(await screen.findByText("Không có.")).toBeVisible();
   });
 
   it("is calm when nothing needs a look", async () => {
@@ -66,48 +68,58 @@ describe("Calculation summary", () => {
     expect(screen.queryByText(/Lũy kế năm/)).toBeNull();
   });
 
-  it("filters the people", async () => {
+  it("filters the people and can be sorted by every column", async () => {
     await openSummary();
-    await choose("Có OT", "Không");
+    await pick("Có OT", "no");
     expect(screen.getByText("1–2 / 2")).toBeVisible();
-    await choose("Có OT", "Có");
-    await choose("Có giờ chịu thuế", "Có");
+    await pick("Có OT", "yes");
+    await pick("Có giờ chịu thuế", "yes");
     expect(screen.getByText("1–1 / 1")).toBeVisible();
-    await choose("Có giờ chịu thuế", "Có giờ chịu thuế: tất cả");
-    await choose("Có OT", "Có OT: tất cả");
-    await choose("Phòng", "Phòng Bảo trì");
+    await pick("Có giờ chịu thuế", "");
+    await pick("Có OT", "");
+    await pick("Phòng", "Phòng Bảo trì");
     expect(screen.getByText("1–2 / 2")).toBeVisible();
+    await pick("Phòng", "");
+    await exerciseTable("Tổng hợp theo người");
+  });
+
+  it("goes to the detail of a person from the name", async () => {
+    await openSummary();
+    await userEvent.click(screen.getByRole("button", { name: "Đặng Thu Hoa" }));
+    expect(window.location.hash).toBe("#tinh-ot-chi-tiet?emp=1");
   });
 
   it("asks for data when there is none", async () => {
     stubApi({ "GET /api/calculation": { body: report({ month: 0, months: [], summary: [], details: [] }) } });
     renderScreen(<Calculation tab="tinh-ot" initial={{}} />);
-    expect(await screen.findByText(/Chưa có dữ liệu. Vào Duyệt OT và Chấm công/)).toBeVisible();
+    expect(await screen.findByText(/Chưa có dữ liệu để tính. Cần có cả file Duyệt OT và file Chấm công/)).toBeVisible();
     expect(screen.queryByRole("link", { name: "Xuất Excel" })).toBeNull();
-  });
-});
-
-describe("Calculation tables", () => {
-  it("can be sorted by every column of the summary", async () => {
-    await openSummary();
-    await exerciseTable("Tổng hợp theo người");
-  });
-  it("can be sorted by every column of the detail", async () => {
-    await openDetail();
-    await exerciseTable("Chi tiết từng lần OT");
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });
 
 describe("Calculation detail", () => {
   it("shows every registration of the month with its result", async () => {
     await openDetail();
-    expect(screen.getAllByRole("cell", { name: "03/08/2026 · Thứ hai" }).length).toBe(3);
+    expect(screen.getAllByText("03/08/2026 · Thứ Hai")).toHaveLength(3);
     expect(screen.getAllByText("17:30–20:00").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("17:00–20:30").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Không tìm thấy nhân sự").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Đăng ký nộp sau/)).toBeVisible();
+    expect(screen.getByText("Đăng ký nộp sau")).toBeVisible();
     expect(screen.getAllByText("Thường").length).toBeGreaterThan(0);
-    expect(screen.getByRole("tab", { name: "Chi tiết từng lần OT" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Nghỉ", { selector: ".chip" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Chi tiết từng lần OT" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("colours the kinds of day and explains a registration without a person but with paid time", async () => {
+    await openDetail({}, report({ details: [detailRow({ types: ["holiday", "rest", "ordinary"] }), detailRow({ index: 1, employeeId: 0, code: "", name: "Ai Đó" })] }));
+    expect(screen.getByText("Lễ", { selector: ".chip" })).toHaveClass("bad");
+    expect(screen.getByText("Nghỉ", { selector: ".chip" })).toHaveClass("wait");
+    await userEvent.click(screen.getAllByRole("button", { name: "Xem cách tính" })[1] as HTMLElement);
+    expect(await screen.findByText(/Tiền OT = giờ × hệ số × lương giờ \(— đ\)/)).toBeVisible();
+  });
+
+  it("shows a registration with no presence or no kinds of day", async () => {
+    await openDetail({}, report({ details: [detailRow({ presentFrom: "", presentTo: "", types: [], deptName: "" })] }));
+    expect(screen.getAllByText("—").length).toBeGreaterThan(1);
   });
 
   it("starts filtered by what the user came from", async () => {
@@ -120,58 +132,74 @@ describe("Calculation detail", () => {
   it("starts with late registrations or one person", async () => {
     await openDetail({ late: "1" });
     expect(screen.getByText("1–1 / 1")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
-    await userEvent.click(screen.getByLabelText("Chọn cột hiển thị"));
   });
 
   it("filters by every criterion", async () => {
     await openDetail();
-    await choose("Kết quả", "Được tính tiền");
+    await pick("Kết quả", "paid");
     expect(screen.getByText("1–2 / 2")).toBeVisible();
-    await choose("Kết quả", "Không được tính");
+    await pick("Kết quả", "none");
     expect(screen.getByText("1–1 / 1")).toBeVisible();
-    await choose("Kết quả", "Thực tế ít hơn giờ duyệt");
+    await pick("Kết quả", "less");
     expect(screen.getByText("1–1 / 1")).toBeVisible();
-    await choose("Kết quả", "Không tìm thấy nhân sự");
+    await pick("Kết quả", "nomatch");
     expect(screen.getByText("1–1 / 1")).toBeVisible();
-    await choose("Kết quả", "Kết quả: tất cả");
-    await choose("Loại ngày", "Nghỉ");
+    await pick("Kết quả", "");
+    await pick("Loại ngày", "rest");
     expect(screen.getByText("1–1 / 1")).toBeVisible();
-    await choose("Loại ngày", "Loại ngày: tất cả");
-    await choose("Có giờ chịu thuế", "Không");
+    await pick("Loại ngày", "");
+    await pick("Có giờ chịu thuế", "no");
     expect(screen.getByText("1–1 / 1")).toBeVisible();
-    await choose("Có giờ chịu thuế", "Có giờ chịu thuế: tất cả");
-    await choose("Phòng", "Phòng Bảo trì");
+    await pick("Có giờ chịu thuế", "");
+    await pick("Phòng", "Phòng Bảo trì");
     expect(screen.getByText("1–2 / 2")).toBeVisible();
-    await choose("Phòng", "Phòng: tất cả");
-    await choose("Nhân sự", "BTR002 · Trần Minh Duy");
+    await pick("Phòng", "");
+    await pick("Nhân sự", "2");
     expect(screen.getByText("1–1 / 1")).toBeVisible();
-    await choose("Nhân sự", "Nhân sự: tất cả");
-    await choose("Nộp đăng ký", "Nộp sau ngày OT");
+    await pick("Nhân sự", "");
+    await pick("Nộp đăng ký", "late");
     expect(screen.getByText("1–1 / 1")).toBeVisible();
+  });
+
+  it("can be sorted by every column", async () => {
+    await openDetail();
+    await exerciseTable("Chi tiết từng lần OT");
   });
 
   it("explains how a registration was calculated", async () => {
     await openDetail();
     await userEvent.click(screen.getAllByRole("button", { name: "Xem cách tính" })[0] as HTMLElement);
-    const dialog = await screen.findByRole("dialog", { name: "Chi tiết tính OT" });
-    expect(within(dialog).getByText("6h–22h")).toBeVisible();
-    expect(within(dialog).getByText("1,5")).toBeVisible();
-    await exerciseTable("Chi tiết theo khung giờ");
-    expect(within(dialog).getByText(/Tiền OT = giờ × hệ số × lương giờ/)).toBeVisible();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Đóng" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Chi tiết tính OT" }));
+    expect(dialog.getByText("6h–22h")).toBeVisible();
+    expect(dialog.getByText("22h–24h")).toBeVisible();
+    expect(dialog.getByText("1,5")).toBeVisible();
+    expect(dialog.getByText(/Tiền OT = giờ × hệ số × lương giờ \(60\.000 đ\)/)).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Đóng" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("says when a registration has no paid time", async () => {
+  it("says when a registration has no paid time, even without a person", async () => {
     await openDetail();
     await userEvent.click(screen.getAllByRole("button", { name: "Xem cách tính" })[1] as HTMLElement);
-    expect(await screen.findByText("Đăng ký này không có giờ được tính.")).toBeVisible();
+    expect(await screen.findByText("Lần OT này không có giờ nào được tính tiền.")).toBeVisible();
+    expect(screen.getByText(/Có mặt —/)).toBeVisible();
   });
 
-  it("copes with a registration with no recorded presence and unknown kinds", async () => {
-    await openDetail({}, report({ details: [detailRow({ presentFrom: "", presentTo: "", code: "", deptName: "", types: [] })] }));
+  it("shows no code or department for a registration without them", async () => {
+    await openDetail({}, report({ details: [detailRow({ code: "", deptName: "", segments: [detailRow().segments[0] as never] })] }));
     await userEvent.click(screen.getByRole("button", { name: "Xem cách tính" }));
-    expect(await screen.findByText(/Có mặt —/)).toBeVisible();
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Đặng Thu Hoa · 03\/08\/2026/)).toBeVisible();
+  });
+
+  it("offers to add a person the name of a registration did not match", async () => {
+    stubApi({ "GET /api/calculation": { body: report() }, "POST /api/employees": { body: { id: 9, code: "" } } });
+    renderScreen(<Calculation tab="tinh-ot-chi-tiet" initial={{}} />);
+    await screen.findByRole("table", { name: "Chi tiết từng lần OT" });
+    await userEvent.click(screen.getByRole("button", { name: "Thêm nhân sự" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Thêm nhân sự" }));
+    expect(dialog.getByLabelText("Họ và Tên")).toHaveValue("Người Lạ");
+    await userEvent.click(dialog.getByRole("button", { name: "Hủy" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

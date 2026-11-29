@@ -21,7 +21,7 @@ describe("format", () => {
     expect(vnToIso(" 1/7/2026 ")).toBe("");
   });
   it("names the weekdays and months", () => {
-    expect(weekdayNames[3]).toBe("Thứ tư");
+    expect(weekdayNames[3]).toBe("Thứ Tư");
     expect(monthLabel(202607)).toBe("Tháng 7/2026");
   });
   it("reads Excel serials", () => {

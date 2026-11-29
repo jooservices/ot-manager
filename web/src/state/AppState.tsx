@@ -9,6 +9,8 @@ export interface AppState {
   loadError: string;
   busy: string;
   toast: string;
+  /** A remark shown at the top of a settings screen after a change that affects the calculation. */
+  notice: { view: string; text: string } | null;
   setMonth: (month: number) => void;
   /** Reloads the data and the calculation after something changed. */
   reload: () => Promise<void>;
@@ -16,6 +18,7 @@ export interface AppState {
   run: (text: string, action: () => Promise<void>) => Promise<string>;
   say: (message: string) => void;
   clearToast: () => void;
+  setNotice: (view: string, text: string) => void;
 }
 
 const Context = createContext<AppState | null>(null);
@@ -25,6 +28,9 @@ export function useApp(): AppState {
   if (!state) throw new Error("useApp needs an AppProvider");
   return state;
 }
+
+/** The loaded data. Only the screens use it, and the application shows a screen only once the data has arrived. */
+export const useData = (): Bootstrap => useApp().boot as Bootstrap;
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -38,6 +44,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState("");
+  const [notice, setNoticeState] = useState<{ view: string; text: string } | null>(null);
   const [version, setVersion] = useState(0);
   const month = boot ? effectiveMonth(chosen, boot.months) : 0;
 
@@ -77,8 +84,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
   const value = useMemo<AppState>(
-    () => ({ boot, report, month, loadError, busy, toast, setMonth: setChosen, reload, run, say: setToast, clearToast: () => setToast("") }),
-    [boot, report, month, loadError, busy, toast, reload, run],
+    () => ({
+      boot, report, month, loadError, busy, toast, notice, setMonth: setChosen, reload, run, say: setToast, clearToast: () => setToast(""),
+      setNotice: (view: string, text: string) => setNoticeState({ view, text }),
+    }),
+    [boot, report, month, loadError, busy, toast, notice, reload, run],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

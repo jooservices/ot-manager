@@ -12,6 +12,7 @@ import (
 	"github.com/jooservices/ot-manager/internal/calculation"
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/importer"
+	"github.com/jooservices/ot-manager/internal/maintenance"
 	"github.com/jooservices/ot-manager/internal/rules"
 	"github.com/jooservices/ot-manager/internal/store"
 )
@@ -26,6 +27,13 @@ type Data interface {
 	Restore(ctx context.Context, data []byte) error
 }
 
+// Maintenance adds sample data and resets the application.
+type Maintenance interface {
+	Seed(ctx context.Context, part string) error
+	Reset(ctx context.Context) error
+	State(ctx context.Context) (maintenance.State, error)
+}
+
 // Config wires the API to the services behind it.
 type Config struct {
 	Departments directory.Departments
@@ -35,9 +43,9 @@ type Config struct {
 	Importer    importer.Service
 	Calculation calculation.Service
 	Data        Data
-	LoadSample  func(ctx context.Context) error // replaces everything with the demonstration data
-	Shutdown    func()                          // stops the application
-	Web         fs.FS                           // the built user interface
+	Maintenance Maintenance
+	Shutdown    func() // stops the application
+	Web         fs.FS  // the built user interface
 	Version     string
 	Now         func() time.Time
 	Logf        func(format string, args ...any) // where unexpected errors are written
@@ -85,7 +93,9 @@ func (a *api) routes() map[string]route {
 		"GET /api/data/{kind}":             a.fileRows,
 		"GET /api/calculation":             a.calculate,
 		"GET /api/export":                  a.export,
-		"POST /api/sample":                 a.sample,
+		"POST /api/seed/{part}":            a.seed,
+		"POST /api/reset":                  a.reset,
+		"GET /api/state":                   a.state,
 		"GET /api/backup":                  a.backup,
 		"POST /api/restore":                a.restore,
 		"POST /api/shutdown":               a.shutdown,

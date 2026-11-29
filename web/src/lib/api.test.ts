@@ -64,13 +64,15 @@ describe("api", () => {
     await api.clearFile("bcc");
     expect(await api.fileRows("ot", 202607)).toEqual([]);
     await api.calculation(202607);
-    await api.loadSample();
+    await api.seed("ot");
+    await api.reset();
+    await api.state();
     await api.shutdown();
     const calls = fetchMock.mock.calls.map((c) => `${(c[1] as RequestInit).method} ${c[0] as string}`);
     expect(calls).toEqual([
       "GET /api/departments/suggest-key?name=Ph%C3%B2ng%20ABC", "POST /api/departments", "PUT /api/departments/2", "DELETE /api/departments/2",
       "PUT /api/employees/4", "POST /api/holidays", "POST /api/holidays/range", "DELETE /api/holidays/2026-01-01", "PUT /api/rules",
-      "POST /api/files/ot", "DELETE /api/files/bcc", "GET /api/data/ot?month=202607", "GET /api/calculation?month=202607", "POST /api/sample", "POST /api/shutdown",
+      "POST /api/files/ot", "DELETE /api/files/bcc", "GET /api/data/ot?month=202607", "GET /api/calculation?month=202607", "POST /api/seed/ot", "POST /api/reset", "GET /api/state", "POST /api/shutdown",
     ]);
   });
   it("uploads a backup as raw bytes", async () => {

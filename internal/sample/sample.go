@@ -1,5 +1,5 @@
-// Package sample loads the embedded demonstration data: nine departments, 45 people, 460 approved OT
-// registrations and 6,885 attendance records for July to November 2026. Everything in it is made up.
+// Package sample adds the embedded demonstration data one part at a time: nine departments, 45 people, 460
+// approved OT registrations and 6,885 attendance records for July to November 2026. Everything in it is made up.
 package sample
 
 import (
@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 
 	"github.com/jooservices/ot-manager/internal/fileimport"
 	"github.com/jooservices/ot-manager/internal/store"
@@ -47,17 +49,27 @@ type data struct {
 	Attendance  [][]any      `json:"attendance"` // compact: code, name, date, weekday, shift, symbol, in, out, worked, OT day, OT night, group
 }
 
-// Store is the part of the repository the loader writes to.
+// Parts of the sample data, in the order they depend on each other.
+const (
+	PartDepartments = "departments"
+	PartEmployees   = "employees"
+	PartOvertime    = "ot"
+	PartAttendance  = "bcc"
+)
+
+// Parts lists every part.
+var Parts = []string{PartDepartments, PartEmployees, PartOvertime, PartAttendance}
+
+// ErrUnknownPart is returned for a part that does not exist.
+var ErrUnknownPart = errors.New("unknown sample part")
+
+// Store is the part of the repository the loader uses.
 type Store interface {
-	Reset(ctx context.Context) error
+	Departments(ctx context.Context) ([]store.Department, error)
+	Employees(ctx context.Context) ([]store.Employee, error)
 	CreateDepartment(ctx context.Context, d store.Department) (int64, error)
 	NextDepartmentSeq(ctx context.Context, id int64) (int64, error)
 	CreateEmployee(ctx context.Context, e store.Employee) (int64, error)
-}
-
-// Holidays seeds the statutory holidays.
-type Holidays interface {
-	EnsureDefaults(ctx context.Context) error
 }
 
 // Importer stores a validated Excel file.
@@ -69,30 +81,38 @@ type Importer interface {
 var unmarshal = json.Unmarshal
 
 type loader struct {
-	st    Store
-	hol   Holidays
-	imp   Importer
-	d     data
-	depts []int64 // database ids, in the order of d.Departments
+	st  Store
+	imp Importer
+	d   data
 }
 
-// Load replaces everything in the store with the sample data.
-func Load(ctx context.Context, st Store, hol Holidays, imp Importer) error {
-	l := &loader{st: st, hol: hol, imp: imp}
+// Seed adds one part of the sample data. Departments and people that already exist (same key, same code) are
+// left as they are; an OT or attendance file replaces the file of that kind.
+func Seed(ctx context.Context, st Store, imp Importer, part string) error {
+	l := &loader{st: st, imp: imp}
 	if err := unmarshal(embedded, &l.d); err != nil {
 		return fmt.Errorf("sample data: %w", err)
 	}
-	for _, step := range []func(context.Context) error{l.st.Reset, l.hol.EnsureDefaults, l.departments, l.employees, l.overtime, l.attendance} {
-		if err := step(ctx); err != nil {
-			return err
-		}
+	steps := map[string]func(context.Context) error{
+		PartDepartments: l.departments, PartEmployees: l.employees, PartOvertime: l.overtime, PartAttendance: l.attendance,
 	}
-	return nil
+	step, ok := steps[part]
+	if !ok {
+		return fmt.Errorf("%w: %q", ErrUnknownPart, part)
+	}
+	return step(ctx)
 }
 
-// departments creates the departments and brings each running number up to the last one used.
+// departments creates the departments that are not there yet and brings each running number up to the last one used.
 func (l *loader) departments(ctx context.Context) error {
+	existing, err := l.st.Departments(ctx)
+	if err != nil {
+		return err
+	}
 	for _, d := range l.d.Departments {
+		if slices.ContainsFunc(existing, func(e store.Department) bool { return e.Key == d.Key || strings.EqualFold(e.Name, d.Name) }) {
+			continue
+		}
 		id, err := l.st.CreateDepartment(ctx, store.Department{Key: d.Key, Name: d.Name, SatOff: d.SatOff, SunOff: d.SunOff})
 		if err != nil {
 			return err
@@ -102,18 +122,35 @@ func (l *loader) departments(ctx context.Context) error {
 				return err
 			}
 		}
-		l.depts = append(l.depts, id)
 	}
 	return nil
 }
 
+// ErrNeedDepartments is returned when the people are added before their departments.
+var ErrNeedDepartments = errors.New("the departments of the sample people are missing")
+
 func (l *loader) employees(ctx context.Context) error {
+	depts, err := l.st.Departments(ctx)
+	if err != nil {
+		return err
+	}
+	people, err := l.st.Employees(ctx)
+	if err != nil {
+		return err
+	}
 	for _, e := range l.d.Employees {
+		if slices.ContainsFunc(people, func(p store.Employee) bool { return p.Code == e.Code }) {
+			continue
+		}
+		i := slices.IndexFunc(depts, func(d store.Department) bool { return d.Key == l.d.Departments[e.Dept-1].Key })
+		if i < 0 {
+			return ErrNeedDepartments
+		}
 		hourly := int64(0)
 		if e.Hourly != nil {
 			hourly = int64(math.Round(*e.Hourly))
 		}
-		if _, err := l.st.CreateEmployee(ctx, store.Employee{Code: e.Code, Name: e.Name, DeptID: l.depts[e.Dept-1], Salary: e.Salary, Hourly: hourly}); err != nil {
+		if _, err := l.st.CreateEmployee(ctx, store.Employee{Code: e.Code, Name: e.Name, DeptID: depts[i].ID, Salary: e.Salary, Hourly: hourly}); err != nil {
 			return err
 		}
 	}

@@ -66,11 +66,15 @@ func validDate(v any) bool {
 	return ok && f >= 30000
 }
 
-// validDayTime reports whether v is a time of day: a fraction of a day from 0 up to (excluding) 1.
+// validDayTime reports whether v is a time: a fraction of a day, or a full date and time (Excel keeps both as
+// numbers); only the part after the decimal point counts as the time of day.
 func validDayTime(v any) bool {
 	f, ok := number(v)
-	return ok && f >= 0 && f < 1
+	return ok && f >= 0
 }
+
+// timeOfDay is the fraction of the day of a time cell.
+func timeOfDay(f float64) float64 { return f - math.Floor(f) }
 
 // monthOf returns year*100+month of an Excel date serial.
 func monthOf(serial float64) int {

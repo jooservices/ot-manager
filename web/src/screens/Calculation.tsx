@@ -1,166 +1,164 @@
 import { useMemo, useState } from "react";
-import { Alert, Box, Button, IconButton, Paper, Stack, Tab, Tabs, Tooltip, Typography } from "@mui/material";
-import DownloadIcon from "@mui/icons-material/Download";
-import VisibilityIcon from "@mui/icons-material/Visibility";
-import { DataTable } from "../components/DataTable";
-import { Notice } from "../components/Dialogs";
-import { Page } from "../components/Page";
+import { Notice } from "../components/Dialog";
+import { Head, IconButton, Table } from "../components/Table";
+import { Icon } from "../icons";
 import { api } from "../lib/api";
-import { hoursText, isoToVn, moneyText, monthLabel, weekdayNames } from "../lib/format";
+import { hoursText, isoToVn, moneyText, weekdayNames } from "../lib/format";
 import { go } from "../lib/route";
-import { type Column, type Filter, type FilterValues, actionsColumn } from "../lib/tableLogic";
-import { distinct } from "../lib/tableLogic";
-import { useApp } from "../state/AppState";
-import type { DetailRow, SummaryRow, UnregisteredRow } from "../types";
+import { type Col, type Filter, showFiltered, uniq } from "../lib/tableLogic";
+import { useApp, useData } from "../state/AppState";
+import type { DetailRow, SegmentRow, SummaryRow, UnregisteredRow } from "../types";
+import { EmployeeDialog } from "./People";
 
 const TYPE_NAME: Record<string, string> = { ordinary: "Thường", rest: "Nghỉ", holiday: "Lễ" };
 const BAND_NAME = ["0h–6h", "6h–22h", "22h–24h"];
-const muted = (text: string, zero: boolean) => (zero ? <Typography component="span" color="text.secondary">{text}</Typography> : text);
+const muted = (text: string, zero: boolean) => (zero ? <span className="muted">{text}</span> : text);
 const hoursCell = (m: number) => muted(hoursText(m), m === 0);
 const moneyCell = (n: number) => muted(moneyText(n), n === 0);
 const sum = <R,>(rows: R[], f: (r: R) => number) => rows.reduce((a, r) => a + f(r), 0);
-
-function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <Paper variant="outlined" sx={{ p: 4, flex: 1, minWidth: 200 }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
-      <Typography variant="h2" component="div" sx={{ my: 1 }}>{value}</Typography>
-      <Typography variant="caption" color="text.secondary">{sub}</Typography>
-    </Paper>
-  );
-}
-
-function summaryColumns(): Column<SummaryRow>[] {
-  const hours = (id: string, label: string, f: (r: SummaryRow) => number, tip?: string): Column<SummaryRow> => ({
-    id, label, tip, align: "right", value: f, render: (r) => hoursCell(f(r)), total: (rows) => hoursText(sum(rows, f)),
-  });
-  const money = (id: string, label: string, f: (r: SummaryRow) => number): Column<SummaryRow> => ({
-    id, label, align: "right", value: f, render: (r) => moneyCell(f(r)), total: (rows) => moneyText(sum(rows, f)),
-  });
-  return [
-    { id: "#", label: "#", value: (r) => r.employeeId },
-    { id: "code", label: "Mã NV", value: (r) => r.code || "~", render: (r) => r.code || "—" },
-    { id: "name", label: "Họ và Tên", value: (r) => r.name, render: (r) => <a href={`#tinh-ot-chi-tiet?emp=${r.employeeId}`} style={{ color: "inherit" }}>{r.name}</a> },
-    { id: "dept", label: "Phòng", value: (r) => r.deptName },
-    { id: "hourly", label: "Lương giờ (đ)", align: "right", value: (r) => r.hourly, render: (r) => moneyText(r.hourly) },
-    { id: "count", label: "Số lần OT", align: "right", value: (r) => r.count, render: (r) => muted(String(r.count), r.count === 0), total: (rows) => sum(rows, (r) => r.count) },
-    hours("minutes", "Giờ OT được tính", (r) => r.minutes),
-    hours("dx", "Vượt ngày (giờ)", (r) => r.dayExcess, "Giờ vượt mốc OT trong ngày (4 giờ ngày thường, 12 giờ ngày nghỉ và lễ)"),
-    hours("mx", "Vượt tháng (giờ)", (r) => r.monthExcess, "Giờ vượt mốc OT trong tháng"),
-    hours("yx", "Vượt năm (giờ)", (r) => r.yearExcess, "Giờ vượt mốc OT trong năm"),
-    hours("tax", "Giờ chịu thuế", (r) => r.taxable, "Giờ vượt ít nhất một mốc; một giờ vượt nhiều mốc chỉ tính một lần"),
-    money("money", "Tiền OT (đ)", (r) => r.money),
-    money("taxMoney", "Tiền OT chịu thuế (đ)", (r) => r.taxMoney),
-    { id: "ytd", label: "OT lũy kế năm (giờ)", tip: "Cộng dồn từ dữ liệu đã nạp đến hết tháng đang xem", align: "right", value: (r) => r.yearToDate, render: (r) => hoursCell(r.yearToDate) },
-  ];
-}
-
-function detailColumns(open: (row: DetailRow) => void): Column<DetailRow>[] {
-  const hours = (id: string, label: string, f: (r: DetailRow) => number, tip?: string): Column<DetailRow> => ({
-    id, label, tip, align: "right", value: f, render: (r) => hoursCell(f(r)), total: (rows) => hoursText(sum(rows, f)),
-  });
-  return [
-    { id: "#", label: "#", value: (r) => r.index + 1 },
-    { id: "code", label: "Mã NV", value: (r) => r.code || "~", render: (r) => r.code || "—" },
-    { id: "name", label: "Họ và Tên", value: (r) => r.name },
-    { id: "dept", label: "Phòng", value: (r) => r.deptName, hidden: true },
-    { id: "day", label: "Ngày", value: (r) => r.day, render: (r) => `${isoToVn(r.day)} · ${weekdayNames[r.weekday]}` },
-    { id: "window", label: "Giờ duyệt", value: (r) => r.start, render: (r) => `${r.start}–${r.end}` },
-    { id: "present", label: "Có mặt", value: (r) => r.presentFrom, render: (r) => (r.presentFrom ? `${r.presentFrom}–${r.presentTo}` : "—") },
-    hours("minutes", "Giờ được tính", (r) => r.minutes),
-    { id: "types", label: "Loại ngày", value: (r) => r.types.join(","), render: (r) => (r.types.length ? r.types.map((t) => TYPE_NAME[t]).join(", ") : "—") },
-    hours("dx", "Vượt ngày", (r) => r.dayExcess, "Giờ vượt mốc OT trong ngày"),
-    hours("mx", "Vượt tháng", (r) => r.monthExcess, "Giờ vượt mốc OT trong tháng"),
-    hours("yx", "Vượt năm", (r) => r.yearExcess, "Giờ vượt mốc OT trong năm"),
-    hours("tax", "Giờ chịu thuế", (r) => r.taxable, "Giờ vượt ít nhất một mốc; một giờ vượt nhiều mốc chỉ tính một lần"),
-    { id: "money", label: "Tiền OT (đ)", align: "right", value: (r) => r.money, render: (r) => moneyCell(r.money), total: (rows) => moneyText(sum(rows, (r) => r.money)) },
-    { id: "taxMoney", label: "Tiền OT chịu thuế (đ)", align: "right", value: (r) => r.taxMoney, render: (r) => moneyCell(r.taxMoney), total: (rows) => moneyText(sum(rows, (r) => r.taxMoney)) },
-    { id: "note", label: "Ghi chú", value: (r) => r.note, render: (r) => (<>{r.note}{r.late && " · Đăng ký nộp sau"}</>) },
-    { ...actionsColumn<DetailRow>((r) => (<Tooltip title="Xem cách tính"><IconButton size="small" aria-label="Xem cách tính" onClick={() => open(r)}><VisibilityIcon fontSize="small" /></IconButton></Tooltip>)), id: "view", label: "Chi tiết" },
-  ];
-}
-
-const RESULT_OPTIONS: [string, string][] = [["paid", "Được tính tiền"], ["none", "Không được tính"], ["less", "Thực tế ít hơn giờ duyệt"], ["nomatch", "Không tìm thấy nhân sự"]];
 const YES_NO: [string, string][] = [["yes", "Có"], ["no", "Không"]];
 
-function detailFilters(): Filter<DetailRow>[] {
+const nameLink = (name: string, id: number) => <button className="link plain" type="button" onClick={() => go("tinh-ot-chi-tiet", { emp: String(id) })}>{name}</button>;
+
+function hours<R>(label: string, f: (r: R) => number, tip?: string): Col<R> {
+  return { label, tip, cls: "num", sort: f, cell: (r) => hoursCell(f(r)), total: (rows) => hoursText(sum(rows, f)) };
+}
+function money<R>(label: string, f: (r: R) => number): Col<R> {
+  return { label, cls: "num", sort: f, cell: (r) => moneyCell(f(r)), total: (rows) => moneyText(sum(rows, f)) };
+}
+
+const summaryCols: Col<SummaryRow>[] = [
+  { label: "#", cls: "num", cell: (_r, n) => String(n) },
+  { label: "Mã NV", sort: (r) => r.code || "~", cell: (r) => r.code || "—" },
+  { label: "Họ và Tên", sort: (r) => r.name, cell: (r) => nameLink(r.name, r.employeeId) },
+  { label: "Phòng", sort: (r) => r.deptName, cell: (r) => r.deptName },
+  { label: "Lương giờ (đ)", cls: "num", sort: (r) => r.hourly, cell: (r) => moneyText(r.hourly) },
+  { label: "Số lần OT", cls: "num", sort: (r) => r.count, cell: (r) => muted(String(r.count), r.count === 0), total: (rows) => sum(rows, (r) => r.count) },
+  hours("Giờ OT được tính", (r: SummaryRow) => r.minutes),
+  hours("Vượt ngày (giờ)", (r: SummaryRow) => r.dayExcess, "Giờ vượt mốc OT trong ngày (4 giờ ngày thường, 12 giờ ngày nghỉ và lễ)"),
+  hours("Vượt tháng (giờ)", (r: SummaryRow) => r.monthExcess, "Giờ vượt mốc OT trong tháng"),
+  hours("Vượt năm (giờ)", (r: SummaryRow) => r.yearExcess, "Giờ vượt mốc OT trong năm"),
+  hours("Giờ chịu thuế", (r: SummaryRow) => r.taxable, "Giờ vượt ít nhất một mốc; một giờ vượt nhiều mốc chỉ tính một lần"),
+  money("Tiền OT (đ)", (r: SummaryRow) => r.money),
+  money("Tiền OT chịu thuế (đ)", (r: SummaryRow) => r.taxMoney),
+  { label: "OT lũy kế năm (giờ)", tip: "Cộng dồn từ dữ liệu đã nạp đến hết tháng đang xem", cls: "num", sort: (r) => r.yearToDate, cell: (r) => hoursCell(r.yearToDate) },
+];
+
+const summaryFilters = (rows: SummaryRow[]): Filter<SummaryRow>[] => [
+  { label: "Phòng", options: () => uniq(rows, (r) => r.deptName), test: (r, v) => r.deptName === v },
+  { label: "Có OT", options: () => YES_NO, test: (r, v) => (v === "yes") === r.minutes > 0 },
+  { label: "Có giờ chịu thuế", options: () => YES_NO, test: (r, v) => (v === "yes") === r.taxable > 0 },
+];
+
+function detailCols(open: (r: DetailRow) => void, addPerson: (name: string) => void): Col<DetailRow>[] {
   return [
-    { id: "dept", label: "Phòng", kind: "select", options: (r) => distinct(r, (x) => x.deptName), test: (r, v) => r.deptName === v },
-    { id: "emp", label: "Nhân sự", kind: "select", options: (rows) => [...new Map(rows.filter((r) => r.employeeId).map((r) => [String(r.employeeId), `${r.code} · ${r.name}`])).entries()], test: (r, v) => String(r.employeeId) === v },
-    { id: "type", label: "Loại ngày", kind: "select", options: () => Object.entries(TYPE_NAME), test: (r, v) => r.types.includes(v) },
-    { id: "tax", label: "Có giờ chịu thuế", kind: "select", options: () => YES_NO, test: (r, v) => (v === "yes") === r.taxable > 0 },
+    { label: "#", cls: "num", cell: (_r, n) => String(n) },
+    { label: "Mã NV", sort: (r) => r.code || "~", cell: (r) => r.code || "—" },
+    { label: "Họ và Tên", sort: (r) => r.name, cell: (r) => (r.employeeId ? nameLink(r.name, r.employeeId) : r.name) },
+    { label: "Phòng", sort: (r) => r.deptName, cell: (r) => r.deptName || "—" },
+    { label: "Ngày", sort: (r) => r.day, cell: (r) => `${isoToVn(r.day)} · ${weekdayNames[r.weekday]}` },
+    { label: "Giờ duyệt", sort: (r) => r.start, cell: (r) => `${r.start}–${r.end}` },
+    { label: "Có mặt", sort: (r) => r.presentFrom, cell: (r) => (r.presentFrom ? `${r.presentFrom}–${r.presentTo}` : <span className="muted">—</span>) },
+    hours("Giờ được tính", (r: DetailRow) => r.minutes),
+    { label: "Loại ngày", cell: (r) => (r.types.length ? <span className="chips">{r.types.map((t) => <span key={t} className={`chip ${t === "holiday" ? "bad" : t === "rest" ? "wait" : "neutral"}`}>{TYPE_NAME[t]}</span>)}</span> : <span className="muted">—</span>) },
+    hours("Vượt ngày", (r: DetailRow) => r.dayExcess, "Giờ vượt mốc OT trong ngày"),
+    hours("Vượt tháng", (r: DetailRow) => r.monthExcess, "Giờ vượt mốc OT trong tháng"),
+    hours("Vượt năm", (r: DetailRow) => r.yearExcess, "Giờ vượt mốc OT trong năm"),
+    hours("Giờ chịu thuế", (r: DetailRow) => r.taxable, "Giờ vượt ít nhất một mốc; một giờ vượt nhiều mốc chỉ tính một lần"),
+    money("Tiền OT (đ)", (r: DetailRow) => r.money),
+    money("Tiền OT chịu thuế (đ)", (r: DetailRow) => r.taxMoney),
     {
-      id: "kq", label: "Kết quả", kind: "select", options: () => RESULT_OPTIONS,
+      label: "Ghi chú", sort: (r) => r.note,
+      cell: (r) => (
+        <>
+          <span className={r.status ? "chip bad" : "muted"}>{r.note}</span>
+          {r.late && <> <span className="chip wait">Đăng ký nộp sau</span></>}
+          {r.status === "Không tìm thấy nhân sự" && <> <button className="link" type="button" onClick={() => addPerson(r.name)}>Thêm nhân sự</button></>}
+        </>
+      ),
+    },
+    { label: "Chi tiết", cell: (r) => <IconButton label="Xem cách tính" icon="eye" onClick={() => open(r)} /> },
+  ];
+}
+
+function detailFilters(rows: DetailRow[]): Filter<DetailRow>[] {
+  return [
+    { label: "Phòng", options: () => uniq(rows, (r) => r.deptName), test: (r, v) => r.deptName === v },
+    { label: "Nhân sự", options: () => [...new Map(rows.filter((r) => r.employeeId).map((r) => [String(r.employeeId), `${r.code} · ${r.name}`])).entries()], test: (r, v) => String(r.employeeId) === v },
+    { label: "Loại ngày", options: () => [["ordinary", "Thường"], ["rest", "Nghỉ"], ["holiday", "Lễ"]], test: (r, v) => r.types.includes(v) },
+    { label: "Có giờ chịu thuế", options: () => YES_NO, test: (r, v) => (v === "yes") === r.taxable > 0 },
+    {
+      label: "Kết quả", options: () => [["paid", "Được tính tiền"], ["none", "Không được tính"], ["less", "Thực tế ít hơn giờ duyệt"], ["nomatch", "Không tìm thấy nhân sự"]],
       test: (r, v) => (v === "paid" ? r.minutes > 0 : v === "none" ? r.minutes === 0 : v === "less" ? r.note === "Thực tế ít hơn giờ duyệt" : r.employeeId === 0),
     },
-    { id: "late", label: "Nộp đăng ký", kind: "select", options: () => [["late", "Nộp sau ngày OT"]], test: (r) => r.late },
+    { label: "Nộp đăng ký", options: () => [["late", "Nộp sau ngày OT"]], test: (r) => r.late },
   ];
 }
 
-function summaryFilters(): Filter<SummaryRow>[] {
-  return [
-    { id: "dept", label: "Phòng", kind: "select", options: (r) => distinct(r, (x) => x.deptName), test: (r, v) => r.deptName === v },
-    { id: "ot", label: "Có OT", kind: "select", options: () => YES_NO, test: (r, v) => (v === "yes") === r.minutes > 0 },
-    { id: "tax", label: "Có giờ chịu thuế", kind: "select", options: () => YES_NO, test: (r, v) => (v === "yes") === r.taxable > 0 },
-  ];
+const segmentCols: Col<SegmentRow>[] = [
+  { label: "Ngày", cell: (s) => isoToVn(s.day) },
+  { label: "Khung giờ", cell: (s) => BAND_NAME[s.band] as string },
+  { label: "Loại ngày", cell: (s) => TYPE_NAME[s.type] as string },
+  { label: "Giờ", cell: (s) => hoursText(s.minutes) },
+  { label: "Hệ số", cell: (s) => s.coef.toLocaleString("vi-VN") },
+  { label: "Vượt ngày", cell: (s) => hoursText(s.dayExcess) },
+  { label: "Vượt tháng", cell: (s) => hoursText(s.monthExcess) },
+  { label: "Vượt năm", cell: (s) => hoursText(s.yearExcess) },
+  { label: "Giờ chịu thuế", cell: (s) => hoursText(s.taxable) },
+  { label: "Tiền OT (đ)", cell: (s) => moneyText(s.money) },
+  { label: "Tiền OT chịu thuế (đ)", cell: (s) => moneyText(s.taxMoney) },
+];
+
+/** A plain table inside a dialog, drawn like every other table but without search or paging. */
+function Plain<R>({ label, cols, rows }: { label: string; cols: Col<R>[]; rows: R[] }) {
+  return (
+    <div className="tablewrap">
+      <table aria-label={label}>
+        <thead><tr>{cols.map((c) => <th key={c.label}><span className="plain">{c.label}</span></th>)}</tr></thead>
+        <tbody>{rows.map((r, n) => <tr key={n}>{cols.map((c) => <td key={c.label}>{c.cell(r, n + 1)}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
 }
 
-function RegistrationDialog({ row, onClose }: { row: DetailRow; onClose: () => void }) {
+function RegistrationDialog({ row, hourly, onClose }: { row: DetailRow; hourly: number; onClose: () => void }) {
   return (
     <Notice title="Chi tiết tính OT" wide onClose={onClose}>
-      <Typography>
+      <p>
         {row.name}{row.code && ` (${row.code}, ${row.deptName})`} · {isoToVn(row.day)}<br />
         Giờ duyệt {row.start}–{row.end} · Có mặt {row.presentFrom ? `${row.presentFrom}–${row.presentTo}` : "—"} · Giờ được tính <b>{hoursText(row.minutes)}</b> · {row.note}
-      </Typography>
-      {row.segments.length > 0 ? (
-        <DataTable label="Chi tiết theo khung giờ" rows={row.segments} rowKey={(s) => `${s.day}${s.band}`} searchText={(s) => s.day} columns={[
-          { id: "day", label: "Ngày", value: (s) => s.day, render: (s) => isoToVn(s.day) },
-          { id: "band", label: "Khung giờ", value: (s) => s.band, render: (s) => BAND_NAME[s.band] as string },
-          { id: "type", label: "Loại ngày", value: (s) => s.type, render: (s) => TYPE_NAME[s.type] as string },
-          { id: "min", label: "Giờ", align: "right", value: (s) => s.minutes, render: (s) => hoursText(s.minutes) },
-          { id: "coef", label: "Hệ số", align: "right", value: (s) => s.coef, render: (s) => s.coef.toLocaleString("vi-VN") },
-          { id: "dx", label: "Vượt ngày", align: "right", value: (s) => s.dayExcess, render: (s) => hoursText(s.dayExcess) },
-          { id: "mx", label: "Vượt tháng", align: "right", value: (s) => s.monthExcess, render: (s) => hoursText(s.monthExcess) },
-          { id: "yx", label: "Vượt năm", align: "right", value: (s) => s.yearExcess, render: (s) => hoursText(s.yearExcess) },
-          { id: "tax", label: "Giờ chịu thuế", align: "right", value: (s) => s.taxable, render: (s) => hoursText(s.taxable) },
-          { id: "money", label: "Tiền OT (đ)", align: "right", value: (s) => s.money, render: (s) => moneyText(s.money) },
-          { id: "taxMoney", label: "Tiền OT chịu thuế (đ)", align: "right", value: (s) => s.taxMoney, render: (s) => moneyText(s.taxMoney) },
-        ]} />
-      ) : (
-        <Typography color="text.secondary" sx={{ mt: 3 }}>Đăng ký này không có giờ được tính.</Typography>
-      )}
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
-        Tiền OT = giờ × hệ số × lương giờ, làm tròn đến đồng theo từng khung giờ. Giờ chịu thuế là giờ vượt mốc ngày, tháng hoặc năm.
-      </Typography>
+      </p>
+      {row.segments.length ? (
+        <>
+          <Plain label="Chi tiết theo khung giờ" cols={segmentCols} rows={row.segments} />
+          <p className="cnote">Tiền OT = giờ × hệ số × lương giờ ({row.employeeId ? moneyText(hourly) : "—"} đ), làm tròn đến đồng theo từng khung giờ. Giờ chịu thuế là giờ vượt mốc ngày, tháng hoặc năm tại thời điểm đó; một giờ vượt nhiều mốc chỉ tính một lần.</p>
+        </>
+      ) : <p className="muted">Lần OT này không có giờ nào được tính tiền.</p>}
     </Notice>
   );
 }
 
-function UnregisteredDialog({ rows, onClose }: { rows: UnregisteredRow[]; onClose: () => void }) {
-  return (
-    <Notice title="Có mặt ngoài giờ, không đăng ký OT" wide onClose={onClose}>
-      <Typography sx={{ mb: 3 }}>Các lượt này không được tính tiền vì không có đăng ký OT được duyệt.</Typography>
-      <DataTable label="Có mặt ngoài giờ" rows={rows} rowKey={(r) => `${r.code}${r.day}`} searchText={(r) => `${r.code} ${r.name}`} columns={[
-        { id: "code", label: "Mã NV", value: (r) => r.code },
-        { id: "name", label: "Họ và Tên", value: (r) => r.name },
-        { id: "day", label: "Ngày", value: (r) => r.day, render: (r) => isoToVn(r.day) },
-        { id: "present", label: "Có mặt", value: (r) => r.from, render: (r) => `${r.from}–${r.to}` },
-        { id: "min", label: "Giờ ngoài giờ", align: "right", value: (r) => r.minutes, render: (r) => hoursText(r.minutes) },
-      ]} />
-    </Notice>
-  );
-}
+const unregisteredCols: Col<UnregisteredRow>[] = [
+  { label: "Mã NV", cell: (u) => u.code }, { label: "Họ và Tên", cell: (u) => u.name }, { label: "Ngày", cell: (u) => isoToVn(u.day) },
+  { label: "Có mặt", cell: (u) => `${u.from}–${u.to}` }, { label: "Giờ ngoài giờ", cell: (u) => hoursText(u.minutes) },
+];
 
 /** "Tính OT": the totals, the data-quality findings and the two tables (per person, per registration). */
 export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-tiet"; initial: Record<string, string> }) {
-  const { report, month } = useApp();
+  const app = useApp();
+  const { report } = app;
+  const boot = useData();
   const [viewing, setViewing] = useState<DetailRow | null>(null);
   const [unregistered, setUnregistered] = useState(false);
-  const columns = useMemo(() => summaryColumns(), []);
-  const detail = useMemo(() => detailColumns(setViewing), []);
-  const summary = useMemo(() => summaryFilters(), []);
-  const filters = useMemo(() => detailFilters(), []);
-  const start: FilterValues = { emp: initial.emp, kq: initial.kq, late: initial.late === "1" ? "late" : undefined };
+  const [adding, setAdding] = useState<string | null>(null);
+  const details = useMemo(() => report?.details ?? [], [report?.details]);
+  const cols = useMemo(() => detailCols(setViewing, setAdding), []);
+  const filters = useMemo(() => detailFilters(details), [details]);
+  const sumFilters = useMemo(() => summaryFilters(report?.summary ?? []), [report?.summary]);
+  useMemo(() => {
+    if (initial.emp || initial.kq || initial.late) showFiltered("tinh-ot-chi-tiet", { "Nhân sự": initial.emp, "Kết quả": initial.kq, "Nộp đăng ký": initial.late === "1" ? "late" : undefined });
+  }, [initial.emp, initial.kq, initial.late]);
+
   const q = report?.quality;
   const items: [number, string, () => void, string][] = q
     ? [
@@ -168,47 +166,57 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
         [q.unmatched, "đăng ký OT không khớp nhân sự", () => go("tinh-ot-chi-tiet", { kq: "nomatch" }), "Xem"],
         [q.unregistered, "lượt có mặt ngoài giờ mà không đăng ký OT (không tính tiền)", () => setUnregistered(true), "Xem danh sách"],
         [q.late, "đăng ký nộp sau ngày OT", () => go("tinh-ot-chi-tiet", { late: "1" }), "Xem"],
-      ].filter((i) => (i[0] as number) > 0) as [number, string, () => void, string][]
+      ]
     : [];
+  const open = items.filter((i) => i[0] > 0);
+  const hasData = report !== null && report.month !== 0;
+  const hourlyOf = (id: number) => report?.summary.find((s) => s.employeeId === id)?.hourly ?? 0;
+  const monthText = report ? `${report.month % 100}/${Math.floor(report.month / 100)}` : "";
 
+  const exportButton = hasData && report ? <a className="btn" href={api.exportUrl(report.month)} download><Icon name="dl" />Xuất Excel</a> : null;
   return (
-    <Page
-      title="Tính OT"
-      sub="Tiền OT và tiền OT chịu thuế của từng nhân sự, tính từ file đăng ký OT, file chấm công và các thiết lập."
-      actions={report && report.month !== 0 ? <Button variant="outlined" startIcon={<DownloadIcon />} component="a" href={api.exportUrl(report.month)}>Xuất Excel</Button> : undefined}
-    >
-      {report && report.month !== 0 && (
+    <>
+      <Head title="Tính OT" sub="Tiền OT và tiền OT chịu thuế của từng nhân sự, tính từ file đăng ký OT, file chấm công và các thiết lập." />
+      {hasData && report ? (
         <>
-          <Stack direction="row" sx={{ gap: 4, flexWrap: "wrap" }}>
-            <Kpi label="Giờ OT được tính" value={hoursText(report.kpi.minutes)} sub={`giờ trong ${monthLabel(report.month).toLowerCase()}`} />
-            <Kpi label="Tiền OT" value={`${moneyText(report.kpi.money)} đ`} sub="tổng của mọi nhân sự" />
-            <Kpi label="Giờ OT chịu thuế" value={hoursText(report.kpi.taxable)} sub="giờ vượt mốc ngày, tháng hoặc năm" />
-            <Kpi label="Tiền OT chịu thuế" value={`${moneyText(report.kpi.taxMoney)} đ`} sub="phần tiền của các giờ chịu thuế" />
-          </Stack>
-          {report.firstDay && <Alert severity="info">Lũy kế năm chỉ tính từ dữ liệu đã nạp (từ {isoToVn(report.firstDay)}), nên mốc năm có thể chạm muộn hơn thực tế.</Alert>}
-          <Alert severity={items.length ? "warning" : "success"} role="status">
-            <Typography sx={{ fontWeight: 500 }}>{items.length ? "Cần kiểm tra" : "Không có vấn đề cần kiểm tra"}</Typography>
-            {items.map(([n, text, action, label]) => (
-              <Box key={text} sx={{ display: "inline-flex", alignItems: "center", gap: 2, mr: 4 }}>
-                {n} {text} <Button size="small" onClick={action}>{label}</Button>
-              </Box>
-            ))}
-          </Alert>
+          <div className="kpis">
+            {[
+              ["Giờ OT được tính", hoursText(report.kpi.minutes), `giờ trong tháng ${monthText}`],
+              ["Tiền OT", `${moneyText(report.kpi.money)} đ`, "tổng của mọi nhân sự"],
+              ["Giờ OT chịu thuế", hoursText(report.kpi.taxable), "giờ vượt mốc ngày, tháng hoặc năm"],
+              ["Tiền OT chịu thuế", `${moneyText(report.kpi.taxMoney)} đ`, "phần chịu thuế của tiền OT"],
+            ].map(([l, v, s]) => <div className="kpi" key={l}><span>{l}</span><b>{v}</b><small>{s}</small></div>)}
+          </div>
+          {report.firstDay && <div className="note">Lũy kế năm chỉ tính từ dữ liệu đã nạp (từ {isoToVn(report.firstDay)}), nên mốc {boot.rules.yearCapHours} giờ/năm có thể chạm muộn hơn thực tế.</div>}
+          <div className={`quality ${open.length ? "warn" : "ok"}`} role="status">
+            <b>{open.length ? "Cần kiểm tra" : "Không có vấn đề cần kiểm tra"}</b>
+            {open.map(([n, text, action, label]) => <span className="q" key={text}>{n} {text} <button className="link" type="button" onClick={action}>{label}</button></span>)}
+          </div>
         </>
-      )}
-      <Tabs value={tab} aria-label="Cách xem" sx={{ borderBottom: 1, borderColor: "divider" }}>
-        <Tab component="a" href="#tinh-ot" value="tinh-ot" label="Tổng hợp theo người" />
-        <Tab component="a" href="#tinh-ot-chi-tiet" value="tinh-ot-chi-tiet" label="Chi tiết từng lần OT" />
-      </Tabs>
-      {!report || report.month === 0 ? (
-        <Alert severity="info">Chưa có dữ liệu. Vào Duyệt OT và Chấm công để chọn file Excel, hoặc nạp dữ liệu mẫu ở menu góc phải.</Alert>
-      ) : tab === "tinh-ot" ? (
-        <DataTable key={`s${month}`} label="Tổng hợp theo người" rows={report.summary} columns={columns} filters={summary} rowKey={(r) => String(r.employeeId)} pin={3} pinWidths={[56, 96]} searchText={(r) => `${r.code} ${r.name} ${r.deptName}`} />
       ) : (
-        <DataTable key={`d${month}${JSON.stringify(start)}`} label="Chi tiết từng lần OT" rows={report.details} columns={detail} filters={filters} initialFilters={start} rowKey={(r) => String(r.index)} pin={3} pinWidths={[56, 96]} searchText={(r) => `${r.code} ${r.name} ${r.deptName}`} />
+        <div className="alert info" role="status">Chưa có dữ liệu để tính. Cần có cả file Duyệt OT và file Chấm công: vào hai màn hình đó để chọn file Excel, hoặc nạp dữ liệu mẫu ở màn hình Dữ liệu.</div>
       )}
-      {viewing && <RegistrationDialog row={viewing} onClose={() => setViewing(null)} />}
-      {unregistered && report && <UnregisteredDialog rows={report.unregistered} onClose={() => setUnregistered(false)} />}
-    </Page>
+      <div className="tabs" role="tablist">
+        <a href="#tinh-ot" aria-current={tab === "tinh-ot" ? "page" : undefined}>Tổng hợp theo người</a>
+        <a href="#tinh-ot-chi-tiet" aria-current={tab === "tinh-ot-chi-tiet" ? "page" : undefined}>Chi tiết từng lần OT</a>
+      </div>
+      {hasData && report && (
+        <section className="card">
+          {tab === "tinh-ot" ? (
+            <Table id="tinh-ot" label="Tổng hợp theo người" cols={summaryCols} rows={report.summary} rowKey={(r) => String(r.employeeId)} text={(r) => `${r.code} ${r.name} ${r.deptName}`} filters={sumFilters} chooser pin={3} toolbar={exportButton} />
+          ) : (
+            <Table id="tinh-ot-chi-tiet" label="Chi tiết từng lần OT" cols={cols} rows={details} rowKey={(r) => String(r.index)} text={(r) => (r.employeeId ? `${r.code} ${r.name} ${r.deptName}` : r.name)} filters={filters} chooser hidden={["Phòng"]} pin={3} toolbar={exportButton} />
+          )}
+        </section>
+      )}
+      {viewing && <RegistrationDialog row={viewing} hourly={hourlyOf(viewing.employeeId)} onClose={() => setViewing(null)} />}
+      {unregistered && report && (
+        <Notice title="Có mặt ngoài giờ, không đăng ký OT" wide onClose={() => setUnregistered(false)}>
+          <p>Các lượt này không được tính tiền vì không có đăng ký OT được duyệt.</p>
+          {report.unregistered.length ? <Plain label="Có mặt ngoài giờ" cols={unregisteredCols} rows={report.unregistered} /> : <p className="muted">Không có.</p>}
+        </Notice>
+      )}
+      {adding !== null && <EmployeeDialog employee={null} prefill={adding} onClose={() => setAdding(null)} />}
+    </>
   );
 }

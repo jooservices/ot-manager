@@ -1,47 +1,46 @@
 import type { ReactNode } from "react";
 import { fold } from "./format";
 
-// The behaviour of every table of the application, apart from how it is drawn: search, filter row, sort, paging.
+// The behaviour of every table of the application, apart from how it is drawn.
 
-export type SortDir = "asc" | "desc";
-
-export interface Column<R> {
-  id: string;
+export interface Col<R> {
   label: string;
-  align?: "left" | "right";
+  /** "num" right-aligns the column. */
+  cls?: string;
   tip?: string;
-  /** The plain value: what is sorted, searched and exported. */
-  value: (row: R) => string | number;
-  /** How the cell is drawn when it is not just the value. */
-  render?: (row: R) => ReactNode;
-  /** The cell of the totals row. */
+  /** A short remark shown in the column chooser. */
+  note?: string;
+  /** The value rows are sorted by; a column without one cannot be sorted. */
+  sort?: (row: R) => string | number;
+  cell: (row: R, n: number) => ReactNode;
   total?: (rows: R[]) => ReactNode;
-  /** Hidden until chosen in the column chooser. */
-  hidden?: boolean;
 }
 
 export interface SelectFilter<R> {
-  id: string;
   label: string;
-  kind: "select";
-  options: (rows: R[]) => [string, string][];
+  options: () => [string, string][];
   test: (row: R, value: string) => boolean;
 }
 export interface DateFilter<R> {
-  id: string;
   label: string;
-  kind: "date";
+  type: "date";
   /** The ISO day of the row. */
   get: (row: R) => string;
 }
 export type Filter<R> = SelectFilter<R> | DateFilter<R>;
 export interface DateRange {
-  from: string;
-  to: string;
+  a: string;
+  b: string;
 }
-export type FilterValues = Record<string, string | DateRange | undefined>;
+export type FilterValue = string | DateRange | undefined;
+export type FilterValues = Record<string, FilterValue>;
 
-/** Rows whose text contains every word of the query, ignoring accents and case. */
+export const isDateFilter = <R,>(f: Filter<R>): f is DateFilter<R> => "type" in f;
+
+/** True when a filter value narrows the rows. */
+export const filterActive = (value: FilterValue): boolean => (typeof value === "string" ? value !== "" : value !== undefined && (value.a !== "" || value.b !== ""));
+
+/** Rows that contain every word of the query, ignoring accents and case. */
 export function searchRows<R>(rows: R[], query: string, text: (row: R) => string): R[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return rows;
@@ -51,52 +50,72 @@ export function searchRows<R>(rows: R[], query: string, text: (row: R) => string
   });
 }
 
-const inRange = (iso: string, { from, to }: DateRange): boolean => (!from || iso >= from) && (!to || iso <= to);
-
 /** Rows that pass every filter that has a value. */
 export function filterRows<R>(rows: R[], filters: Filter<R>[], values: FilterValues): R[] {
   return filters.reduce((left, f) => {
-    const v = values[f.id];
-    if (f.kind === "select") return v && typeof v === "string" ? left.filter((r) => f.test(r, v)) : left;
-    return v && typeof v === "object" ? left.filter((r) => inRange(f.get(r), v)) : left;
+    const v = values[f.label];
+    if (!filterActive(v)) return left;
+    if (isDateFilter(f)) {
+      const { a, b } = v as DateRange;
+      return left.filter((r) => (!a || f.get(r) >= a) && (!b || f.get(r) <= b));
+    }
+    return left.filter((r) => f.test(r, v as string));
   }, rows);
 }
 
 const collator = new Intl.Collator("vi", { numeric: true, sensitivity: "base" });
 
-const compare = (a: string | number, b: string | number): number =>
-  typeof a === "number" && typeof b === "number" ? a - b : collator.compare(String(a), String(b));
-
-/** A sorted copy; rows that are equal keep their order. */
-export function sortRows<R>(rows: R[], column: Column<R> | undefined, dir: SortDir): R[] {
-  if (!column) return rows;
-  const sign = dir === "asc" ? 1 : -1;
-  return [...rows].sort((a, b) => sign * compare(column.value(a), column.value(b)));
+/** A sorted copy (dir 1 ascending, -1 descending); rows that are equal keep their order. */
+export function sortRows<R>(rows: R[], by: ((row: R) => string | number) | undefined, dir: 1 | -1): R[] {
+  if (!by) return rows;
+  return [...rows].sort((a, b) => {
+    const x = by(a);
+    const y = by(b);
+    return dir * (typeof x === "number" && typeof y === "number" ? x - y : collator.compare(String(x), String(y)));
+  });
 }
 
 export const pageCount = (total: number, size: number): number => Math.max(1, Math.ceil(total / size));
+export const pageRows = <R,>(rows: R[], page: number, size: number): R[] => rows.slice(page * size, page * size + size);
 
-export function pageRows<R>(rows: R[], page: number, size: number): R[] {
-  return rows.slice(page * size, page * size + size);
+/** The distinct non-empty values of a column as filter options, sorted. */
+export function uniq<R>(rows: R[], get: (row: R) => string): [string, string][] {
+  return [...new Set(rows.map(get).filter((v) => v !== ""))].sort((a, b) => collator.compare(a, b)).map((v) => [v, v]);
 }
 
-/** The distinct values of a column as filter options, sorted by their label. */
-export function distinct<R>(rows: R[], get: (row: R) => string): [string, string][] {
-  const seen = [...new Set(rows.map(get).filter((v) => v !== ""))];
-  return seen.sort((a, b) => collator.compare(a, b)).map((v) => [v, v]);
+/** The three states of a header click: ascending, descending, off. */
+export function nextSort(current: { sort: number; dir: 1 | -1 }, column: number): { sort: number; dir: 1 | -1 } {
+  if (current.sort === column && current.dir === 1) return { sort: column, dir: -1 };
+  if (current.sort === column) return { sort: -1, dir: 1 };
+  return { sort: column, dir: 1 };
 }
 
-/** Moves through the three states of a header click: ascending, descending, off. */
-export function nextSort(current: { id: string; dir: SortDir } | null, id: string): { id: string; dir: SortDir } | null {
-  if (!current || current.id !== id) return { id, dir: "asc" };
-  return current.dir === "asc" ? { id, dir: "desc" } : null;
+/** What a table remembers while the user moves between screens. */
+export interface TableState {
+  sort: number;
+  dir: 1 | -1;
+  q: string;
+  f: FilterValues;
+  page: number;
+  size: number;
+  cols: string[] | null;
 }
 
-/** True when a filter value narrows the rows. */
-export const filterActive = (value: FilterValues[string]): boolean => (typeof value === "string" ? value !== "" : value !== undefined && (value.from !== "" || value.to !== ""));
+const states = new Map<string, TableState>();
 
-/** One end of a date-range filter value, "" when none is set. */
-export const rangeEnd = (value: FilterValues[string], end: keyof DateRange): string => (typeof value === "object" ? value[end] : "");
+export function tableState(id: string): TableState {
+  let s = states.get(id);
+  if (!s) {
+    s = { sort: -1, dir: 1, q: "", f: {}, page: 0, size: 10, cols: null };
+    states.set(id, s);
+  }
+  return s;
+}
 
-/** The "actions" column: icons for edit and delete; it has no value to sort or search by. */
-export const actionsColumn = <R,>(render: (row: R) => ReactNode): Column<R> => ({ id: "actions", label: "Thao tác", value: () => "", render });
+/** Shows a table filtered the way another screen asked, with the search and sort cleared. */
+export function showFiltered(id: string, filters: FilterValues): void {
+  Object.assign(tableState(id), { sort: -1, dir: 1, q: "", f: filters, page: 0 });
+}
+
+/** Forgets every table's state (tests). */
+export const forgetTables = (): void => states.clear();

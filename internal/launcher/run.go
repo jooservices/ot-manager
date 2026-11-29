@@ -17,6 +17,7 @@ import (
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/httpapi"
 	"github.com/jooservices/ot-manager/internal/importer"
+	"github.com/jooservices/ot-manager/internal/maintenance"
 	"github.com/jooservices/ot-manager/internal/rules"
 	"github.com/jooservices/ot-manager/internal/sample"
 	"github.com/jooservices/ot-manager/internal/store"
@@ -48,8 +49,8 @@ func services(st *store.Store, o Options, stop func()) httpapi.Config {
 	return httpapi.Config{
 		Departments: directory.NewDepartments(st), Employees: directory.NewEmployees(st), Holidays: holidays,
 		Rules: rules.New(st), Importer: imp, Calculation: calculation.New(st, rules.New(st)), Data: st,
-		LoadSample: func(ctx context.Context) error { return sample.Load(ctx, st, holidays, imp) },
-		Shutdown:   stop, Web: o.Web, Version: o.Version,
+		Maintenance: maintenance.New(st, holidays, func(ctx context.Context, part string) error { return sample.Seed(ctx, st, imp, part) }),
+		Shutdown:    stop, Web: o.Web, Version: o.Version,
 	}
 }
 

@@ -2,9 +2,12 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,4 +78,46 @@ func (s *Store) copyFromBackup(ctx context.Context) error {
 		_, err := t.ExecContext(ctx, script.String())
 		return err
 	})
+}
+
+// fingerprintQueries read everything a person could have changed, in a fixed order. The time a file was
+// imported and the fingerprint itself are left out.
+var fingerprintQueries = []string{
+	"SELECT * FROM departments ORDER BY id",
+	"SELECT * FROM employees ORDER BY id",
+	"SELECT * FROM holidays ORDER BY day",
+	"SELECT * FROM settings WHERE key <> 'seed_fingerprint' ORDER BY key",
+	"SELECT kind, name FROM files ORDER BY kind",
+	"SELECT * FROM ot_rows ORDER BY id",
+	"SELECT * FROM attendance_rows ORDER BY id",
+}
+
+// Fingerprint is a hash of all the data, so that two states can be compared without reading both.
+func (s *Store) Fingerprint(ctx context.Context) (string, error) {
+	h := sha256.New()
+	for _, q := range fingerprintQueries {
+		if err := s.hashQuery(ctx, h, q); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func (s *Store) hashQuery(ctx context.Context, h hash.Hash, query string) error {
+	rows, err := s.db.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	cols, _ := rows.Columns() // fails only on a closed result, which this is not
+	values := make([]any, len(cols))
+	pointers := make([]any, len(cols))
+	for i := range values {
+		pointers[i] = &values[i]
+	}
+	for rows.Next() {
+		_ = rows.Scan(pointers...) // scanning into any never fails
+		_, _ = fmt.Fprintf(h, "%v\x1f", values) // a hash never fails to write
+	}
+	return rows.Err()
 }

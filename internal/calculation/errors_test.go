@@ -73,6 +73,8 @@ func TestCorruptStoredRowsAreReported(t *testing.T) {
 func TestAnInvalidHolidayIsReported(t *testing.T) {
 	w := newWorld(t)
 	testkit.NoError(t, w.st.SaveHoliday(ctx, store.Holiday{Day: "yesterday", Name: "x", Src: "x"}))
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(17, 30), hm(19, 30)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(20, 0)))
 	_, err := New(w.st, w.rules).Report(ctx, 0)
 	testkit.Fails(t, "holiday", err)
 }

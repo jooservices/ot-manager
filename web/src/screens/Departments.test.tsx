@@ -2,21 +2,64 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Departments } from "./Departments";
+import { boot } from "../test/fixtures";
 import { exerciseTable, renderScreen, stubApi } from "../test/helpers";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.location.hash = "";
+});
 
 const open = async () => {
   renderScreen(<Departments />);
-  await screen.findByRole("cell", { name: "Phòng Bảo trì" });
+  await screen.findByText("Phòng Bảo trì");
 };
+const dialog = () => within(screen.getByRole("dialog"));
 
 describe("Departments", () => {
-  it("lists the departments with their rest days", async () => {
+  it("lists the departments with their rest days and working days", async () => {
     stubApi();
     await open();
-    expect(screen.getByRole("cell", { name: "BTR" })).toBeVisible();
-    expect(screen.getAllByText("Có").length).toBeGreaterThan(0);
+    expect(screen.getByText("BTR", { selector: "b" })).toBeVisible();
+    expect(screen.getByText("Thứ Hai đến thứ Bảy")).toBeVisible();
+    expect(screen.getByText("Thứ Hai đến thứ Sáu, Chủ nhật")).toBeVisible();
+    expect(screen.getByText("Còn 2 nhân sự")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Xóa" })[0]).toBeDisabled();
+  });
+
+  it("shows every combination of rest days", async () => {
+    const depts = [
+      { id: 1, key: "AAA", name: "A", satOff: true, sunOff: true, seq: 0, people: 0 },
+      { id: 2, key: "BBB", name: "B", satOff: false, sunOff: false, seq: 0, people: 0 },
+    ];
+    stubApi({ "GET /api/bootstrap": { body: boot({ departments: depts }) } });
+    renderScreen(<Departments />);
+    expect(await screen.findByText("Thứ Hai đến thứ Sáu")).toBeVisible();
+    expect(screen.getByText("Cả tuần")).toBeVisible();
+    expect(screen.getByText("Không có")).toBeVisible();
+  });
+
+  it("goes to the people of a department", async () => {
+    stubApi();
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(window.location.hash).toBe("#nhan-su?dept=1");
+  });
+
+  it("filters by rest days and by whether there are people", async () => {
+    stubApi();
+    await open();
+    await userEvent.selectOptions(screen.getByLabelText("Ngày nghỉ"), "sat");
+    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    await userEvent.selectOptions(screen.getByLabelText("Ngày nghỉ"), "sun");
+    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    await userEvent.selectOptions(screen.getByLabelText("Ngày nghỉ"), "none");
+    expect(screen.getByText("0–0 / 0")).toBeVisible();
+    await userEvent.selectOptions(screen.getByLabelText("Ngày nghỉ"), "");
+    await userEvent.selectOptions(screen.getByLabelText("Nhân sự"), "has");
+    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    await userEvent.selectOptions(screen.getByLabelText("Nhân sự"), "empty");
+    expect(screen.getByText("1–1 / 1")).toBeVisible();
   });
 
   it("can be sorted by every column", async () => {
@@ -25,65 +68,104 @@ describe("Departments", () => {
     await exerciseTable("Phòng ban");
   });
 
-  it("adds a department, suggesting its code from the name", async () => {
+  it("adds a department and suggests its key from the name until the user types one", async () => {
     const api = stubApi({ "GET /api/departments/suggest-key": { body: { key: "KTO" } }, "POST /api/departments": { body: { id: 3 } } });
     await open();
-    await userEvent.click(screen.getByRole("button", { name: "Thêm phòng ban" }));
-    await userEvent.type(screen.getByLabelText("Tên phòng ban"), "Phòng Kế toán");
-    await userEvent.tab();
-    await waitFor(() => expect(screen.getByLabelText(/Mã phòng/)).toHaveValue("KTO"));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Nghỉ thứ bảy" }));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Nghỉ chủ nhật" }));
-    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await userEvent.click(screen.getByRole("button", { name: "Thêm phòng" }));
+    await userEvent.type(dialog().getByLabelText("Tên phòng"), "Phòng Kế toán");
+    await waitFor(() => expect(dialog().getByLabelText(/^Key phòng/)).toHaveValue("KTO"));
+    await userEvent.click(dialog().getByRole("checkbox", { name: "Thứ Bảy" }));
+    await userEvent.click(dialog().getByRole("checkbox", { name: "Chủ nhật" }));
+    await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(api.calls).toContain("POST /api/departments"));
     expect(api.bodies[api.calls.indexOf("POST /api/departments")]).toEqual({ name: "Phòng Kế toán", key: "KTO", satOff: true, sunOff: false });
-    expect(await screen.findByText("Đã thêm phòng ban.")).toBeVisible();
+    expect(await screen.findByText("Đã lưu Phòng Kế toán.")).toBeVisible();
   });
 
-  it("does not suggest a code over one the user typed, or without a name, or when the suggestion fails", async () => {
+  it("stops suggesting once the user types a key, and copes with a failed suggestion", async () => {
     const api = stubApi({ "GET /api/departments/suggest-key": { status: 500, body: { error: "x" } } });
     await open();
-    await userEvent.click(screen.getByRole("button", { name: "Thêm phòng ban" }));
-    await userEvent.tab();
-    await userEvent.type(screen.getByLabelText("Tên phòng ban"), "Kho");
-    await userEvent.tab();
+    await userEvent.click(screen.getByRole("button", { name: "Thêm phòng" }));
+    await userEvent.type(dialog().getByLabelText("Tên phòng"), "K");
     await waitFor(() => expect(api.calls.some((c) => c.includes("suggest-key"))).toBe(true));
-    expect(screen.getByLabelText(/Mã phòng/)).toHaveValue("");
-    await userEvent.type(screen.getByLabelText(/Mã phòng/), "kho");
-    expect(screen.getByLabelText(/Mã phòng/)).toHaveValue("KHO");
-    await userEvent.click(screen.getByLabelText("Tên phòng ban"));
-    await userEvent.tab();
-    expect(api.calls.filter((c) => c.includes("suggest-key"))).toHaveLength(1);
+    await userEvent.type(dialog().getByLabelText(/^Key phòng/), "kho");
+    expect(dialog().getByLabelText(/^Key phòng/)).toHaveValue("kho");
+    const before = api.calls.filter((c) => c.includes("suggest-key")).length;
+    await userEvent.type(dialog().getByLabelText("Tên phòng"), "ho");
+    expect(api.calls.filter((c) => c.includes("suggest-key"))).toHaveLength(before);
   });
 
-  it("edits a department but not its code", async () => {
-    const api = stubApi({ "PUT /api/departments/1": { body: { id: 1 } } });
+  it("checks the name and the key before sending", async () => {
+    stubApi();
     await open();
-    await userEvent.click(screen.getByRole("button", { name: "Sửa Phòng Bảo trì" }));
-    expect(screen.getByLabelText(/Mã phòng/)).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
-    await waitFor(() => expect(api.calls).toContain("PUT /api/departments/1"));
-    expect(await screen.findByText("Đã lưu phòng ban.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Thêm phòng" }));
+    await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
+    expect(await screen.findByText("Nhập tên phòng.")).toBeVisible();
+    await userEvent.type(dialog().getByLabelText("Tên phòng"), "Kho");
+    await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
+    expect(await screen.findByText("Key phải gồm 3 đến 4 chữ cái.")).toBeVisible();
   });
 
   it("shows the server's message", async () => {
-    stubApi({ "POST /api/departments": { status: 400, body: { error: "Mã phòng gồm 3–4 chữ cái." } } });
+    stubApi({ "POST /api/departments": { status: 400, body: { error: "Key đã được dùng." } }, "GET /api/departments/suggest-key": { body: { key: "KHO" } } });
     await open();
-    await userEvent.click(screen.getByRole("button", { name: "Thêm phòng ban" }));
-    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
-    expect(await screen.findByText("Mã phòng gồm 3–4 chữ cái.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Thêm phòng" }));
+    await userEvent.type(dialog().getByLabelText("Tên phòng"), "Kho");
+    await waitFor(() => expect(dialog().getByLabelText(/^Key phòng/)).toHaveValue("KHO"));
+    await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
+    expect(await screen.findByText("Key đã được dùng.")).toBeVisible();
   });
 
-  it("deletes after confirming, or explains why not", async () => {
-    stubApi({ "DELETE /api/departments/1": { status: 400, body: { error: "Phòng còn nhân sự." } }, "DELETE /api/departments/2": {} });
+  it("edits a department but not its key, and tells the calculation will change", async () => {
+    const api = stubApi({ "PUT /api/departments/1": { body: { id: 1 } } });
     await open();
-    await userEvent.click(screen.getByRole("button", { name: "Xóa Phòng Bảo trì" }));
-    await userEvent.click(screen.getByRole("button", { name: "Hủy" }));
-    await userEvent.click(screen.getByRole("button", { name: "Xóa Phòng Bảo trì" }));
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xóa" }));
-    expect(await screen.findByText("Phòng còn nhân sự.")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Xóa Phòng Kho" }));
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xóa" }));
-    expect(await screen.findByText("Đã xóa phòng ban.")).toBeVisible();
+    await userEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0] as HTMLElement);
+    expect(dialog().getByLabelText(/^Key phòng/)).toHaveAttribute("readonly");
+    await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.calls).toContain("PUT /api/departments/1"));
+    expect(await screen.findByText(/Đã lưu phòng. Ngày nghỉ của phòng ảnh hưởng/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Xem Tính OT" })).toHaveAttribute("href", "#tinh-ot");
+  });
+
+  it("deletes a department after confirming, or says why not", async () => {
+    stubApi({ "DELETE /api/departments/2": {} });
+    await open();
+    await userEvent.click(screen.getAllByRole("button", { name: "Xóa" })[1] as HTMLElement);
+    expect(dialog().getByText(/Xóa “Phòng Kho” \(KHO\)\?/)).toBeVisible();
+    await userEvent.click(dialog().getByRole("button", { name: "Hủy" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "Xóa" })[1] as HTMLElement);
+    await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
+    expect(await screen.findByText("Đã xóa Phòng Kho.")).toBeVisible();
+  });
+
+  it("shows why a department could not be deleted", async () => {
+    stubApi({ "DELETE /api/departments/2": { status: 409, body: { error: "Đang được dùng." } } });
+    await open();
+    await userEvent.click(screen.getAllByRole("button", { name: "Xóa" })[1] as HTMLElement);
+    await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
+    expect(await screen.findByText("Đang được dùng.")).toBeVisible();
+  });
+
+  it("selects every department, deletes the empty ones and keeps those with people", async () => {
+    const api = stubApi({ "DELETE /api/departments/2": {} });
+    await open();
+    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (2)" }));
+    expect(dialog().getByText(/Phòng còn nhân sự sẽ được giữ lại/)).toBeVisible();
+    await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
+    await waitFor(() => expect(api.calls).toContain("DELETE /api/departments/2"));
+    expect(api.calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(1);
+    expect(await screen.findByText("Đã xóa 1 phòng, 1 phòng còn nhân sự nên giữ lại.")).toBeVisible();
+  });
+
+  it("says how many departments were deleted", async () => {
+    const empty = boot().departments.map((d) => ({ ...d, people: 0 }));
+    stubApi({ "GET /api/bootstrap": { body: boot({ departments: empty }) }, "DELETE /api/departments/1": {}, "DELETE /api/departments/2": {} });
+    renderScreen(<Departments />);
+    await screen.findByText("Phòng Bảo trì");
+    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (2)" }));
+    await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
+    expect(await screen.findByText("Đã xóa 2 phòng.")).toBeVisible();
   });
 });

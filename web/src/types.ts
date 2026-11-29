@@ -153,3 +153,9 @@ export interface Report {
   details: DetailRow[];
   unregistered: UnregisteredRow[];
 }
+
+export type SeedPart = "departments" | "employees" | "ot" | "bcc";
+export interface DataState {
+  empty: boolean;
+  pristine: boolean;
+}

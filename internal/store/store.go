@@ -35,7 +35,7 @@ var openDB = sql.Open
 
 // Open opens (and migrates) the database at path. Use ":memory:" for a throwaway database.
 func Open(ctx context.Context, path string) (*Store, error) {
-	db, err := openDB("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	db, err := openDB("sqlite", "file:"+path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		return nil, err
 	}

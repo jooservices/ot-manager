@@ -64,6 +64,7 @@ func TestPresenceWithoutARegistrationIsListed(t *testing.T) {
 	w := newWorld(t)
 	w.hire("BTR002", "Bình", 20_000_000)
 	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("Người Lạ", wed1Jul, hm(17, 30), hm(19, 30)))
 	w.load(store.KindAttendance,
 		present("BTR002", thu2Jul, hm(8, 0), hm(19, 30)),
 		present("BTR001", thu2Jul, hm(8, 0), hm(19, 30)),
@@ -106,6 +107,7 @@ func TestAHolidayHasNoNormalHours(t *testing.T) {
 	w := newWorld(t)
 	w.hire("BTR001", "An", 20_000_000)
 	testkit.NoError(t, w.st.SaveHoliday(ctx, store.Holiday{Day: "2026-07-02", Name: "Nghỉ", Src: "test"}))
+	w.load(store.KindOvertime, approved("Người Lạ", wed1Jul, hm(17, 30), hm(19, 30)))
 	w.load(store.KindAttendance, present("BTR001", thu2Jul, hm(9, 0), hm(11, 0)))
 	testkit.Eq(t, "minutes", w.report(0).Unregistered[0].Minutes, 120)
 }
@@ -145,6 +147,8 @@ func TestPresenceOfAnUnapprovedRegistrationIsNotShown(t *testing.T) {
 func TestAManualHourlyRateIsASalary(t *testing.T) {
 	w := newWorld(t)
 	testkit.Must(w.st.CreateEmployee(ctx, store.Employee{Code: "BTR001", Name: "An", DeptID: w.dept, Hourly: 80_000})).At(t)
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(17, 30), hm(19, 30)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(20, 0)))
 	testkit.Eq(t, "no salary", w.report(0).Quality.NoSalary, 0)
 }
 
@@ -164,6 +168,7 @@ func TestRowsWithoutAMonthAreNotListedAsMonths(t *testing.T) {
 	w := newWorld(t)
 	w.hire("BTR001", "An", 20_000_000)
 	w.load(store.KindOvertime, rowOf(0, otCells("An", fileimport.Approved, wed1Jul, hm(17, 30), hm(19, 30), "")))
+	w.load(store.KindAttendance, rowOf(0, attCells("BTR001", wed1Jul, hm(17, 0), hm(20, 0))))
 	testkit.Eq(t, "months", len(w.report(0).Months), 0)
 }
 
@@ -173,6 +178,7 @@ func TestAttendanceWithOnlyOneTimeIsKept(t *testing.T) {
 	onlyIn := attCells("BTR001", thu2Jul, hm(18, 0), 0)
 	onlyOut := attCells("BTR001", wed1Jul, 0, hm(19, 0))
 	onlyIn[fileimport.AttOut], onlyOut[fileimport.AttIn] = "", ""
+	w.load(store.KindOvertime, approved("Người Lạ", wed1Jul, hm(17, 30), hm(19, 30)))
 	w.load(store.KindAttendance, rowOf(jul, onlyIn), rowOf(jul, onlyOut))
 	testkit.Eq(t, "kept as presence", len(w.report(0).Unregistered), 2)
 }
@@ -181,6 +187,7 @@ func TestRegisteredOnTheDayIsNotLate(t *testing.T) {
 	w := newWorld(t)
 	w.hire("BTR001", "An", 20_000_000)
 	w.load(store.KindOvertime, rowOf(jul, otCells("An", fileimport.Approved, wed1Jul, hm(17, 30), hm(19, 30), wed1Jul+0.4)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(7, 0), hm(7, 30)))
 	testkit.Eq(t, "late", w.report(0).Quality.Late, 0)
 }
 
@@ -191,6 +198,7 @@ func TestRowsWithoutTimesAreSkipped(t *testing.T) {
 	noEnd := otCells("An", fileimport.Approved, wed1Jul, hm(17, 30), hm(19, 30), "")
 	noStart[fileimport.OTStart], noEnd[fileimport.OTEnd] = "", ""
 	w.load(store.KindOvertime, rowOf(jul, noStart), rowOf(jul, noEnd))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(7, 0), hm(7, 30)))
 	testkit.Eq(t, "rows", len(w.report(0).Details), 0)
 }
 
@@ -198,6 +206,7 @@ func TestUnregisteredPresenceIsOrderedByDayThenCode(t *testing.T) {
 	w := newWorld(t)
 	w.hire("BTR001", "An", 20_000_000)
 	w.hire("BTR002", "Bình", 20_000_000)
+	w.load(store.KindOvertime, approved("Người Lạ", wed1Jul, hm(17, 30), hm(19, 30)))
 	w.load(store.KindAttendance, present("BTR001", thu2Jul, hm(18, 0), hm(20, 0)), present("BTR002", thu2Jul, hm(18, 0), hm(20, 0)))
 	u := w.report(0).Unregistered
 	testkit.Eq(t, "order", u[0].Code+" "+u[1].Code, "BTR001 BTR002")
@@ -218,4 +227,35 @@ func TestShortStoredRowsAreSkippedNotCrashed(t *testing.T) {
 	w.load(store.KindOvertime, rowOf(jul, []any{}), rowOf(jul, []any{1.0, "An"}))
 	w.load(store.KindAttendance, rowOf(jul, []any{}))
 	testkit.Eq(t, "rows", len(w.report(0).Details), 0)
+}
+
+func TestFullDateTimesCountOnlyTheirTimeOfDay(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	row := otCells("An", fileimport.Approved, wed1Jul, hm(17, 30), hm(19, 30), "")
+	row[fileimport.OTStart] = wed1Jul + float64(hm(17, 30))/1440
+	row[fileimport.OTEnd] = wed1Jul + float64(hm(19, 30))/1440
+	w.load(store.KindOvertime, rowOf(jul, row))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(20, 0)))
+	testkit.Eq(t, "minutes", w.report(0).Details[0].Minutes, 120)
+}
+
+func TestWithoutBothFilesThereIsNothingToCalculate(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(17, 30), hm(19, 30)))
+	onlyOT := w.report(0)
+	testkit.Eq(t, "only the OT file", [3]int{onlyOT.Month, len(onlyOT.Summary), len(onlyOT.Details)}, [3]int{0, 0, 0})
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(20, 0)))
+	testkit.Eq(t, "both files", len(w.report(0).Summary), 1)
+	testkit.NoError(t, w.st.DeleteFile(ctx, store.KindOvertime))
+	testkit.Eq(t, "only the attendance file", w.report(0).Month, 0)
+}
+
+func TestTheFirstDayIsTheEarliestOfBothFiles(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", thu2Jul, hm(17, 30), hm(19, 30)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(20, 0)))
+	testkit.Eq(t, "first day", w.report(0).FirstDay, "2026-07-01")
 }

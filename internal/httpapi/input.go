@@ -60,7 +60,7 @@ func kindOf(r *http.Request) (store.Kind, error) {
 // monthParam reads ?month=YYYYMM; absent means 0, "the latest".
 func monthParam(r *http.Request) (int, error) {
 	raw := r.URL.Query().Get("month")
-	if raw == "" {
+	if raw == "" || raw == "0" {
 		return 0, nil
 	}
 	m, err := strconv.Atoi(raw)

@@ -28,11 +28,11 @@ xattr -dr com.apple.quarantine ot-manager_*_darwin_*
 
 **Linux.** `tar -xzf ot-manager_*_linux_*.tar.gz && ./ot-manager_*_linux_*/ot-manager`.
 
-The program starts a local server on your machine only (`http://127.0.0.1:47831`, or a free port when that one is busy) and opens your default browser. Keep its window open while you work; choose "Thoát ứng dụng" in the menu (top right) or press Ctrl+C to stop it. Starting it a second time just opens the browser on the running one.
+The program starts a local server on your machine only (`http://127.0.0.1:47831`, or a free port when that one is busy) and opens your default browser. Keep its window open while you work; choose "Thoát ứng dụng" on the "Dữ liệu" screen or press Ctrl+C to stop it. Starting it a second time just opens the browser on the running one.
 
-To try it without your own files, open the menu and choose "Nạp dữ liệu mẫu", or use the two Excel files in [`samples/`](samples) on the "Duyệt OT" and "Chấm công" screens. All data in them is made up.
+To try it without your own files, open "Dữ liệu" in the sidebar and add the sample departments, people, OT file and attendance file one by one (or use the two Excel files in [`samples/`](samples) on the "Duyệt OT" and "Chấm công" screens). "Đặt lại dữ liệu" puts everything back to the start and asks for confirmation only when you changed something after adding the samples. All sample data is made up.
 
-Your data is one SQLite file: `~/Library/Application Support/OT Manager` (macOS), `%AppData%\OT Manager` (Windows) or `~/.local/share/ot-manager` (Linux). Use "Sao lưu dữ liệu" and "Khôi phục từ file sao lưu" in the menu to move it between machines. Options: `--port`, `--data-dir`, `--no-browser`, `--version`.
+Your data is one SQLite file: `~/Library/Application Support/OT Manager` (macOS), `%AppData%\OT Manager` (Windows) or `~/.local/share/ot-manager` (Linux). Use "Sao lưu dữ liệu" and "Khôi phục từ file sao lưu" on the "Dữ liệu" screen to move it between machines. Options: `--port`, `--data-dir`, `--no-browser`, `--version`.
 
 ## What it does
 

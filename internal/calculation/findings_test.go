@@ -176,3 +176,38 @@ func TestAttendanceWithOnlyOneTimeIsKept(t *testing.T) {
 	w.load(store.KindAttendance, rowOf(jul, onlyIn), rowOf(jul, onlyOut))
 	testkit.Eq(t, "kept as presence", len(w.report(0).Unregistered), 2)
 }
+
+func TestRegisteredOnTheDayIsNotLate(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, rowOf(jul, otCells("An", fileimport.Approved, wed1Jul, hm(17, 30), hm(19, 30), wed1Jul+0.4)))
+	testkit.Eq(t, "late", w.report(0).Quality.Late, 0)
+}
+
+func TestRowsWithoutTimesAreSkipped(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	noStart := otCells("An", fileimport.Approved, wed1Jul, hm(17, 30), hm(19, 30), "")
+	noEnd := otCells("An", fileimport.Approved, wed1Jul, hm(17, 30), hm(19, 30), "")
+	noStart[fileimport.OTStart], noEnd[fileimport.OTEnd] = "", ""
+	w.load(store.KindOvertime, rowOf(jul, noStart), rowOf(jul, noEnd))
+	testkit.Eq(t, "rows", len(w.report(0).Details), 0)
+}
+
+func TestUnregisteredPresenceIsOrderedByDayThenCode(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.hire("BTR002", "Bình", 20_000_000)
+	w.load(store.KindAttendance, present("BTR001", thu2Jul, hm(18, 0), hm(20, 0)), present("BTR002", thu2Jul, hm(18, 0), hm(20, 0)))
+	u := w.report(0).Unregistered
+	testkit.Eq(t, "order", u[0].Code+" "+u[1].Code, "BTR001 BTR002")
+}
+
+func TestOnARestDayEveryUnpaidMinuteAfterTheEndCounts(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", sun5Jul, hm(9, 0), hm(10, 0)))
+	w.load(store.KindAttendance, present("BTR001", sun5Jul, hm(9, 0), hm(11, 0)))
+	d := w.report(0).Details[0]
+	testkit.Eq(t, "extra and type", [2]any{d.Extra, d.Types[0]}, [2]any{60, DayRest})
+}

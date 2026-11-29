@@ -72,7 +72,7 @@ func (p *prepared) ordinary(pe *person, day int64) bool {
 // follows within two hours (a break).
 func (p *prepared) extra(r registration, present overtime.Window) int {
 	endOfDay := int64(r.window.End) - r.day*minutesPerDay
-	if p.ordinary(r.person, r.day) && endOfDay > 0 && endOfDay < dayEnds {
+	if p.ordinary(r.person, r.day) && endOfDay < dayEnds {
 		return 0
 	}
 	from, to := int64(r.window.End), int64(present.End)

@@ -142,7 +142,7 @@ func (f failing) NextDepartmentSeq(context.Context, int64) (int64, error) { retu
 func (f failing) CreateEmployee(context.Context, store.Employee) (int64, error) {
 	return 1, f.fail("create employee")
 }
-func (f failing) Import(_ context.Context, kind store.Kind, _ string, _ [][]any) (fileimport.Report, error) {
+func (f failing) Replace(_ context.Context, kind store.Kind, _ string, _ [][]any) (fileimport.Report, error) {
 	return fileimport.Report{}, f.fail("import " + string(kind))
 }
 
@@ -178,7 +178,7 @@ func loadedDepartments() []string {
 
 type refusing struct{ failing }
 
-func (refusing) Import(context.Context, store.Kind, string, [][]any) (fileimport.Report, error) {
+func (refusing) Replace(context.Context, store.Kind, string, [][]any) (fileimport.Report, error) {
 	return fileimport.Report{Errors: []string{"Dòng 2: x"}}, nil
 }
 

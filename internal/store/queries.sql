@@ -65,10 +65,10 @@ DELETE FROM files WHERE kind = ?;
 INSERT INTO ot_rows (month, data) VALUES (?, ?);
 
 -- name: ListOtRows :many
-SELECT id, month, data FROM ot_rows ORDER BY id;
+SELECT id, month, data, conflict FROM ot_rows ORDER BY id;
 
 -- name: ListOtRowsByMonth :many
-SELECT id, month, data FROM ot_rows WHERE month = ? ORDER BY id;
+SELECT id, month, data, conflict FROM ot_rows WHERE month = ? ORDER BY id;
 
 -- name: DeleteOtRows :exec
 DELETE FROM ot_rows;
@@ -77,10 +77,10 @@ DELETE FROM ot_rows;
 INSERT INTO attendance_rows (month, data) VALUES (?, ?);
 
 -- name: ListAttendanceRows :many
-SELECT id, month, data FROM attendance_rows ORDER BY id;
+SELECT id, month, data, conflict FROM attendance_rows ORDER BY id;
 
 -- name: ListAttendanceRowsByMonth :many
-SELECT id, month, data FROM attendance_rows WHERE month = ? ORDER BY id;
+SELECT id, month, data, conflict FROM attendance_rows WHERE month = ? ORDER BY id;
 
 -- name: DeleteAttendanceRows :exec
 DELETE FROM attendance_rows;
@@ -102,3 +102,27 @@ SELECT id, at, action, entity, subject, summary, detail FROM activity_log ORDER 
 
 -- name: CountLog :one
 SELECT COUNT(*) FROM activity_log;
+
+-- name: GetOtRow :one
+SELECT id, month, data, conflict FROM ot_rows WHERE id = ?;
+
+-- name: SetOtConflict :execrows
+UPDATE ot_rows SET conflict = ? WHERE id = ?;
+
+-- name: ClearOtConflicts :exec
+UPDATE ot_rows SET conflict = '' WHERE conflict <> '';
+
+-- name: UpdateOtRow :execrows
+UPDATE ot_rows SET month = ?, data = ?, conflict = '' WHERE id = ?;
+
+-- name: GetAttendanceRow :one
+SELECT id, month, data, conflict FROM attendance_rows WHERE id = ?;
+
+-- name: SetAttendanceConflict :execrows
+UPDATE attendance_rows SET conflict = ? WHERE id = ?;
+
+-- name: ClearAttendanceConflicts :exec
+UPDATE attendance_rows SET conflict = '' WHERE conflict <> '';
+
+-- name: UpdateAttendanceRow :execrows
+UPDATE attendance_rows SET month = ?, data = ?, conflict = '' WHERE id = ?;

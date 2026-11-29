@@ -81,4 +81,20 @@ func decodeRows(rows []store.Row) ([][]any, error) {
 	return out, nil
 }
 
+// conflictsOf lists the rows for which a later import offered other content.
+func conflictsOf(rows []store.Row) ([]rowConflict, error) {
+	out := []rowConflict{}
+	for i, row := range rows {
+		if row.Conflict == "" {
+			continue
+		}
+		c := rowConflict{Index: i, ID: row.ID}
+		if err := json.Unmarshal([]byte(row.Conflict), &c.Offered); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
 func errIsNotFound(err error) bool { return errors.Is(err, store.ErrNotFound) }

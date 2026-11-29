@@ -65,6 +65,20 @@ export interface ImportResult {
   count: number;
   groups: string[];
   created: string[];
+  added: number;
+  existing: number;
+  conflicts: number;
+}
+
+/** A stored row for which a later import offered other content, and where it is among the rows shown. */
+export interface RowConflict {
+  index: number;
+  id: number;
+  offered: Row;
+}
+export interface FileData {
+  rows: Row[];
+  conflicts: RowConflict[];
 }
 
 export interface Kpi {

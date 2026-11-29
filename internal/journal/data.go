@@ -21,7 +21,36 @@ func (s Store) ReplaceFile(ctx context.Context, k store.Kind, name string, rows 
 	if err := s.Store.ReplaceFile(ctx, k, name, rows); err != nil {
 		return err
 	}
-	return s.Note(ctx, Import, string(k), name, fmt.Sprintf("Nhập file %s “%s”: %d dòng.", kindName(k), name, len(rows)), nil, nil)
+	return s.Note(ctx, Import, string(k), name, fmt.Sprintf("Nhập file %s “%s”, thay toàn bộ: %d dòng.", kindName(k), name, len(rows)), nil, nil)
+}
+
+// AddRows adds the rows of an imported file and logs the import.
+func (s Store) AddRows(ctx context.Context, k store.Kind, name string, rows []store.Row, conflicts map[int64]string) error {
+	if err := s.Store.AddRows(ctx, k, name, rows, conflicts); err != nil {
+		return err
+	}
+	summary := fmt.Sprintf("Nhập file %s “%s”: %d dòng mới", kindName(k), name, len(rows))
+	if len(conflicts) > 0 {
+		summary += fmt.Sprintf(", %d dòng khác dữ liệu đã có (giữ nguyên, đã đánh dấu)", len(conflicts))
+	}
+	return s.Note(ctx, Import, string(k), name, summary+".", nil, nil)
+}
+
+// UpdateRow replaces a stored row with the content the person chose from a file and logs it.
+func (s Store) UpdateRow(ctx context.Context, k store.Kind, r store.Row) error {
+	before, _ := s.Row(ctx, k, r.ID)
+	if err := s.Store.UpdateRow(ctx, k, r); err != nil {
+		return err
+	}
+	return s.Note(ctx, Update, string(k), fmt.Sprintf("dòng %d", r.ID), fmt.Sprintf("Dùng dòng trong file thay cho dòng %d của %s.", r.ID, kindName(k)), before.Data, r.Data)
+}
+
+// ClearConflict keeps a stored row as it is and logs the decision.
+func (s Store) ClearConflict(ctx context.Context, k store.Kind, id int64) error {
+	if err := s.Store.ClearConflict(ctx, k, id); err != nil {
+		return err
+	}
+	return s.Note(ctx, Update, string(k), fmt.Sprintf("dòng %d", id), fmt.Sprintf("Giữ nguyên dòng %d của %s, bỏ dòng trong file.", id, kindName(k)), nil, nil)
 }
 
 // DeleteFile removes the file of a kind and logs it.

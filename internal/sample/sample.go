@@ -74,7 +74,7 @@ type Store interface {
 
 // Importer stores a validated Excel file.
 type Importer interface {
-	Import(ctx context.Context, kind store.Kind, name string, cells [][]any) (fileimport.Report, error)
+	Replace(ctx context.Context, kind store.Kind, name string, cells [][]any) (fileimport.Report, error)
 }
 
 // unmarshal is a seam so that a damaged data file can be tested.
@@ -164,7 +164,7 @@ func (l *loader) importFile(ctx context.Context, kind store.Kind, name string, r
 	for i, c := range fileimport.Columns(kind) {
 		header[i] = c
 	}
-	report, err := l.imp.Import(ctx, kind, name, append([][]any{header}, rows...))
+	report, err := l.imp.Replace(ctx, kind, name, append([][]any{header}, rows...))
 	if err != nil {
 		return err
 	}

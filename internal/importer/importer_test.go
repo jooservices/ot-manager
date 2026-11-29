@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
+	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/fileimport"
 	"github.com/jooservices/ot-manager/internal/store"
 	"github.com/jooservices/ot-manager/internal/testkit"
@@ -121,3 +123,102 @@ func TestAFailureToStoreTheFileIsReturned(t *testing.T) {
 type failRead struct{ Store }
 
 func (failRead) Employees(context.Context) ([]store.Employee, error) { return nil, nil }
+
+func otFile(rows ...[]any) [][]any { return append([][]any{header(store.KindOvertime)}, rows...) }
+
+func rowAt(name string, end float64) []any {
+	r := otRow(name)
+	r[fileimport.OTEnd] = end
+	return r
+}
+
+func TestImportsAddUpAndNeverChangeWhatIsStored(t *testing.T) {
+	st := newStore(t)
+	svc := New(st)
+	first := testkit.Must(svc.Import(ctx, store.KindOvertime, "jan.xls", otFile(rowAt("An", 0.8), rowAt("Bình", 0.8)))).At(t)
+	testkit.Eq(t, "first", [3]int{first.Added, first.Existing, first.Conflicts}, [3]int{2, 0, 0})
+	second := testkit.Must(svc.Import(ctx, store.KindOvertime, "jan2.xls", otFile(rowAt("An", 0.8), rowAt("Bình", 0.9), rowAt("Chi", 0.8)))).At(t)
+	testkit.Eq(t, "second", [3]int{second.Added, second.Existing, second.Conflicts}, [3]int{1, 1, 1})
+	rows := testkit.Must(st.Rows(ctx, store.KindOvertime, 0)).At(t)
+	testkit.Eq(t, "three rows, the stored one untouched", [2]any{len(rows), strings.Contains(rows[1].Data, "0.9")}, [2]any{3, false})
+	testkit.Eq(t, "the stored row carries the offer", strings.Contains(rows[1].Conflict, "0.9"), true)
+	testkit.Eq(t, "file name", testkit.Must(st.FileInfo(ctx, store.KindOvertime)).At(t).Name, "jan2.xls")
+}
+
+func TestReplaceStoresTheFileInPlaceOfTheOldOnes(t *testing.T) {
+	st := newStore(t)
+	svc := New(st)
+	testkit.Must(svc.Import(ctx, store.KindOvertime, "a.xls", otFile(rowAt("An", 0.8)))).At(t)
+	r := testkit.Must(svc.Replace(ctx, store.KindOvertime, "b.xls", otFile(rowAt("Bình", 0.8), rowAt("Chi", 0.8)))).At(t)
+	testkit.Eq(t, "added", r.Added, 2)
+	testkit.Eq(t, "only the new file", len(testkit.Must(st.Rows(ctx, store.KindOvertime, 0)).At(t)), 2)
+	bad := testkit.Must(svc.Replace(ctx, store.KindOvertime, "c.xls", otFile(otRow("")))).At(t)
+	testkit.Eq(t, "refused", len(bad.Errors), 1)
+	_, err := New(brokenStore{st}).Replace(ctx, store.KindOvertime, "c.xls", nil)
+	testkit.ErrIs(t, "unreadable people", err, errBoom)
+}
+
+type failAt struct {
+	Store
+	rows, add, replace bool
+}
+
+func (f failAt) Rows(c context.Context, k store.Kind, m int) ([]store.Row, error) {
+	if f.rows {
+		return nil, errBoom
+	}
+	return f.Store.Rows(c, k, m)
+}
+
+func (f failAt) AddRows(c context.Context, k store.Kind, n string, r []store.Row, x map[int64]string) error {
+	if f.add {
+		return errBoom
+	}
+	return f.Store.AddRows(c, k, n, r, x)
+}
+
+func (f failAt) ReplaceFile(c context.Context, k store.Kind, n string, r []store.Row) error {
+	if f.replace {
+		return errBoom
+	}
+	return f.Store.ReplaceFile(c, k, n, r)
+}
+
+func TestEveryFailureOfAnImportIsReturned(t *testing.T) {
+	file := otFile(rowAt("An", 0.8))
+	_, err := New(failAt{Store: newStore(t), rows: true}).Import(ctx, store.KindOvertime, "a", file)
+	testkit.ErrIs(t, "read stored rows", err, errBoom)
+	_, err = New(failAt{Store: newStore(t), add: true}).Import(ctx, store.KindOvertime, "a", file)
+	testkit.ErrIs(t, "add rows", err, errBoom)
+	_, err = New(failAt{Store: newStore(t), replace: true}).Replace(ctx, store.KindOvertime, "a", file)
+	testkit.ErrIs(t, "replace", err, errBoom)
+	_, err = New(noDepartments{newStore(t)}).Replace(ctx, store.KindOvertime, "a", file)
+	testkit.Fails(t, "departments", err)
+	st := newStore(t)
+	testkit.NoError(t, st.AddRows(ctx, store.KindOvertime, "x", []store.Row{{Month: 1, Data: "{"}}, nil))
+	_, err = New(st).Import(ctx, store.KindOvertime, "a", file)
+	testkit.Fails(t, "corrupt stored row", err)
+}
+
+func TestAConflictIsSettledByKeepingTheStoredRowOrTakingTheFileOne(t *testing.T) {
+	st := newStore(t)
+	svc := New(st)
+	testkit.Must(svc.Import(ctx, store.KindOvertime, "a.xls", otFile(rowAt("An", 0.8), rowAt("Bình", 0.8)))).At(t)
+	testkit.Must(svc.Import(ctx, store.KindOvertime, "b.xls", otFile(rowAt("An", 0.9), rowAt("Bình", 0.9)))).At(t)
+	rows := testkit.Must(st.Rows(ctx, store.KindOvertime, 0)).At(t)
+	testkit.NoError(t, svc.Resolve(ctx, store.KindOvertime, rows[0].ID, false))
+	testkit.NoError(t, svc.Resolve(ctx, store.KindOvertime, rows[1].ID, true))
+	after := testkit.Must(st.Rows(ctx, store.KindOvertime, 0)).At(t)
+	testkit.Eq(t, "kept", [2]any{after[0].Conflict, strings.Contains(after[0].Data, "0.9")}, [2]any{"", false})
+	testkit.Eq(t, "taken", [3]any{after[1].Conflict, strings.Contains(after[1].Data, "0.9"), after[1].Month}, [3]any{"", true, 202607})
+	testkit.Eq(t, "nothing to decide", directory.IsValidation(svc.Resolve(ctx, store.KindOvertime, rows[0].ID, true)), true)
+	testkit.ErrIs(t, "missing", svc.Resolve(ctx, store.KindOvertime, 999, true), store.ErrNotFound)
+}
+
+func TestAResolveThatCannotBeRead(t *testing.T) {
+	st := newStore(t)
+	testkit.NoError(t, st.AddRows(ctx, store.KindOvertime, "x", []store.Row{{Month: 1, Data: "[1]"}}, nil))
+	id := testkit.Must(st.Rows(ctx, store.KindOvertime, 0)).At(t)[0].ID
+	testkit.NoError(t, st.AddRows(ctx, store.KindOvertime, "y", nil, map[int64]string{id: "{"}))
+	testkit.Fails(t, "bad offer", New(st).Resolve(ctx, store.KindOvertime, id, true))
+}

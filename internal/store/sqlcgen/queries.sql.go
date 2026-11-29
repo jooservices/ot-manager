@@ -10,6 +10,24 @@ import (
 	"database/sql"
 )
 
+const clearAttendanceConflicts = `-- name: ClearAttendanceConflicts :exec
+UPDATE attendance_rows SET conflict = '' WHERE conflict <> ''
+`
+
+func (q *Queries) ClearAttendanceConflicts(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearAttendanceConflicts)
+	return err
+}
+
+const clearOtConflicts = `-- name: ClearOtConflicts :exec
+UPDATE ot_rows SET conflict = '' WHERE conflict <> ''
+`
+
+func (q *Queries) ClearOtConflicts(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearOtConflicts)
+	return err
+}
+
 const countAttendanceRows = `-- name: CountAttendanceRows :one
 SELECT COUNT(*) FROM attendance_rows
 `
@@ -117,6 +135,22 @@ func (q *Queries) DeleteOtRows(ctx context.Context) error {
 	return err
 }
 
+const getAttendanceRow = `-- name: GetAttendanceRow :one
+SELECT id, month, data, conflict FROM attendance_rows WHERE id = ?
+`
+
+func (q *Queries) GetAttendanceRow(ctx context.Context, id int64) (AttendanceRow, error) {
+	row := q.db.QueryRowContext(ctx, getAttendanceRow, id)
+	var i AttendanceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Month,
+		&i.Data,
+		&i.Conflict,
+	)
+	return i, err
+}
+
 const getDepartment = `-- name: GetDepartment :one
 SELECT id, key, name, sat_off, sun_off, seq FROM departments WHERE id = ?
 `
@@ -162,6 +196,22 @@ func (q *Queries) GetFile(ctx context.Context, kind string) (File, error) {
 	row := q.db.QueryRowContext(ctx, getFile, kind)
 	var i File
 	err := row.Scan(&i.Kind, &i.Name, &i.ImportedAt)
+	return i, err
+}
+
+const getOtRow = `-- name: GetOtRow :one
+SELECT id, month, data, conflict FROM ot_rows WHERE id = ?
+`
+
+func (q *Queries) GetOtRow(ctx context.Context, id int64) (OtRow, error) {
+	row := q.db.QueryRowContext(ctx, getOtRow, id)
+	var i OtRow
+	err := row.Scan(
+		&i.ID,
+		&i.Month,
+		&i.Data,
+		&i.Conflict,
+	)
 	return i, err
 }
 
@@ -280,7 +330,7 @@ func (q *Queries) InsertOtRow(ctx context.Context, arg InsertOtRowParams) error 
 }
 
 const listAttendanceRows = `-- name: ListAttendanceRows :many
-SELECT id, month, data FROM attendance_rows ORDER BY id
+SELECT id, month, data, conflict FROM attendance_rows ORDER BY id
 `
 
 func (q *Queries) ListAttendanceRows(ctx context.Context) ([]AttendanceRow, error) {
@@ -292,7 +342,12 @@ func (q *Queries) ListAttendanceRows(ctx context.Context) ([]AttendanceRow, erro
 	var items []AttendanceRow
 	for rows.Next() {
 		var i AttendanceRow
-		if err := rows.Scan(&i.ID, &i.Month, &i.Data); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Month,
+			&i.Data,
+			&i.Conflict,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -307,7 +362,7 @@ func (q *Queries) ListAttendanceRows(ctx context.Context) ([]AttendanceRow, erro
 }
 
 const listAttendanceRowsByMonth = `-- name: ListAttendanceRowsByMonth :many
-SELECT id, month, data FROM attendance_rows WHERE month = ? ORDER BY id
+SELECT id, month, data, conflict FROM attendance_rows WHERE month = ? ORDER BY id
 `
 
 func (q *Queries) ListAttendanceRowsByMonth(ctx context.Context, month int64) ([]AttendanceRow, error) {
@@ -319,7 +374,12 @@ func (q *Queries) ListAttendanceRowsByMonth(ctx context.Context, month int64) ([
 	var items []AttendanceRow
 	for rows.Next() {
 		var i AttendanceRow
-		if err := rows.Scan(&i.ID, &i.Month, &i.Data); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Month,
+			&i.Data,
+			&i.Conflict,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -492,7 +552,7 @@ func (q *Queries) ListMonths(ctx context.Context) ([]int64, error) {
 }
 
 const listOtRows = `-- name: ListOtRows :many
-SELECT id, month, data FROM ot_rows ORDER BY id
+SELECT id, month, data, conflict FROM ot_rows ORDER BY id
 `
 
 func (q *Queries) ListOtRows(ctx context.Context) ([]OtRow, error) {
@@ -504,7 +564,12 @@ func (q *Queries) ListOtRows(ctx context.Context) ([]OtRow, error) {
 	var items []OtRow
 	for rows.Next() {
 		var i OtRow
-		if err := rows.Scan(&i.ID, &i.Month, &i.Data); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Month,
+			&i.Data,
+			&i.Conflict,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -519,7 +584,7 @@ func (q *Queries) ListOtRows(ctx context.Context) ([]OtRow, error) {
 }
 
 const listOtRowsByMonth = `-- name: ListOtRowsByMonth :many
-SELECT id, month, data FROM ot_rows WHERE month = ? ORDER BY id
+SELECT id, month, data, conflict FROM ot_rows WHERE month = ? ORDER BY id
 `
 
 func (q *Queries) ListOtRowsByMonth(ctx context.Context, month int64) ([]OtRow, error) {
@@ -531,7 +596,12 @@ func (q *Queries) ListOtRowsByMonth(ctx context.Context, month int64) ([]OtRow, 
 	var items []OtRow
 	for rows.Next() {
 		var i OtRow
-		if err := rows.Scan(&i.ID, &i.Month, &i.Data); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Month,
+			&i.Data,
+			&i.Conflict,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -587,6 +657,58 @@ func (q *Queries) PutSetting(ctx context.Context, arg PutSettingParams) error {
 	return err
 }
 
+const setAttendanceConflict = `-- name: SetAttendanceConflict :execrows
+UPDATE attendance_rows SET conflict = ? WHERE id = ?
+`
+
+type SetAttendanceConflictParams struct {
+	Conflict string
+	ID       int64
+}
+
+func (q *Queries) SetAttendanceConflict(ctx context.Context, arg SetAttendanceConflictParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAttendanceConflict, arg.Conflict, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setOtConflict = `-- name: SetOtConflict :execrows
+UPDATE ot_rows SET conflict = ? WHERE id = ?
+`
+
+type SetOtConflictParams struct {
+	Conflict string
+	ID       int64
+}
+
+func (q *Queries) SetOtConflict(ctx context.Context, arg SetOtConflictParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setOtConflict, arg.Conflict, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateAttendanceRow = `-- name: UpdateAttendanceRow :execrows
+UPDATE attendance_rows SET month = ?, data = ?, conflict = '' WHERE id = ?
+`
+
+type UpdateAttendanceRowParams struct {
+	Month int64
+	Data  string
+	ID    int64
+}
+
+func (q *Queries) UpdateAttendanceRow(ctx context.Context, arg UpdateAttendanceRowParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateAttendanceRow, arg.Month, arg.Data, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateDepartment = `-- name: UpdateDepartment :execrows
 UPDATE departments SET name = ?, sat_off = ?, sun_off = ? WHERE id = ?
 `
@@ -635,6 +757,24 @@ func (q *Queries) UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) 
 		arg.OldCodes,
 		arg.ID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateOtRow = `-- name: UpdateOtRow :execrows
+UPDATE ot_rows SET month = ?, data = ?, conflict = '' WHERE id = ?
+`
+
+type UpdateOtRowParams struct {
+	Month int64
+	Data  string
+	ID    int64
+}
+
+func (q *Queries) UpdateOtRow(ctx context.Context, arg UpdateOtRowParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateOtRow, arg.Month, arg.Data, arg.ID)
 	if err != nil {
 		return 0, err
 	}

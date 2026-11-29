@@ -62,7 +62,8 @@ describe("api", () => {
     await api.saveRules({} as never);
     await api.importFile("ot", "ot.xls", [["a"]]);
     await api.clearFile("bcc");
-    expect(await api.fileRows("ot", 202607)).toEqual([]);
+    expect((await api.fileRows("ot", 202607)).rows).toEqual([]);
+    await api.resolveRow("bcc", 5, true);
     await api.calculation(202607);
     await api.seed("ot");
     await api.reset();
@@ -72,7 +73,7 @@ describe("api", () => {
     expect(calls).toEqual([
       "GET /api/departments/suggest-key?name=Ph%C3%B2ng%20ABC", "POST /api/departments", "PUT /api/departments/2", "DELETE /api/departments/2",
       "PUT /api/employees/4", "POST /api/holidays", "POST /api/holidays/range", "DELETE /api/holidays/2026-01-01", "PUT /api/rules",
-      "POST /api/files/ot", "DELETE /api/files/bcc", "GET /api/data/ot?month=202607", "GET /api/calculation?month=202607", "POST /api/seed/ot", "POST /api/reset", "GET /api/state", "POST /api/shutdown",
+      "POST /api/files/ot", "DELETE /api/files/bcc", "GET /api/data/ot?month=202607", "POST /api/data/bcc/5/resolve", "GET /api/calculation?month=202607", "POST /api/seed/ot", "POST /api/reset", "GET /api/state", "POST /api/shutdown",
     ]);
   });
   it("uploads a backup as raw bytes", async () => {

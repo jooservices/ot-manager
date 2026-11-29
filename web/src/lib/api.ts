@@ -1,4 +1,4 @@
-import type { LogEntry, Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Row, Settings } from "../types";
+import type { FileData, LogEntry, Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Settings } from "../types";
 
 /** An error the server explained in words for the user. */
 export class ApiError extends Error {
@@ -58,7 +58,8 @@ export const api = {
   saveRules: (rules: Settings) => json<Settings>("PUT", "/api/rules", rules),
   importFile: (kind: FileKind, name: string, rows: unknown[][]) => json<ImportResult>("POST", `/api/files/${kind}`, { name, rows }),
   clearFile: (kind: FileKind) => json<void>("DELETE", `/api/files/${kind}`),
-  fileRows: (kind: FileKind, month: number) => json<{ rows: Row[] }>("GET", `/api/data/${kind}?month=${month}`).then((r) => r.rows),
+  fileRows: (kind: FileKind, month: number) => json<FileData>("GET", `/api/data/${kind}?month=${month}`),
+  resolveRow: (kind: FileKind, id: number, useFile: boolean) => json<void>("POST", `/api/data/${kind}/${id}/resolve`, { useFile }),
   calculation: (month: number) => json<Report>("GET", `/api/calculation?month=${month}`),
   seed: (part: SeedPart) => json<void>("POST", `/api/seed/${part}`),
   reset: () => json<void>("POST", "/api/reset"),

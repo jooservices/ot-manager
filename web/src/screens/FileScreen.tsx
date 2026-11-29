@@ -10,8 +10,9 @@ import { go } from "../lib/route";
 import { type Col, type Filter, uniq } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
 import { DepartmentDialog } from "./Departments";
+import { RowConflict } from "./RowConflict";
 import { EmployeeDialog } from "./People";
-import type { DepartmentView, Employee, FileKind, ImportResult, Row } from "../types";
+import type { DepartmentView, Employee, FileData, FileKind, ImportResult, Row, RowConflict as Conflict } from "../types";
 
 const TITLES: Record<FileKind, { title: string; sub: string; part: "ot" | "bcc" }> = {
   ot: { title: "Duyệt OT", sub: "Danh sách đăng ký OT đã duyệt, đúng như trong file.", part: "ot" },
@@ -81,7 +82,9 @@ export function FileScreen({ kind }: { kind: FileKind }) {
   const app = useApp();
   const boot = useData();
   const { say } = app;
-  const [rows, setRows] = useState<Row[]>([]);
+  const [data, setData] = useState<FileData>({ rows: [], conflicts: [] });
+  const [deciding, setDeciding] = useState<Conflict | null>(null);
+  const { rows } = data;
   const [result, setResult] = useState<{ name: string; outcome: ImportResult } | null>(null);
   const [problems, setProblems] = useState<{ name: string; list: string[] } | null>(null);
   const [clearing, setClearing] = useState(false);
@@ -92,10 +95,10 @@ export function FileScreen({ kind }: { kind: FileKind }) {
 
   useEffect(() => {
     let live = true;
-    if (state.loaded) api.fileRows(kind, 0).then((r) => live && setRows(r)).catch((e: unknown) => live && say(String(e)));
-    else setRows([]);
+    if (state.loaded) api.fileRows(kind, 0).then((r) => live && setData(r)).catch((e: unknown) => live && say(String(e)));
+    else setData({ rows: [], conflicts: [] });
     return () => { live = false; };
-  }, [kind, state.loaded, state.name, state.rows, say]);
+  }, [kind, boot, state.loaded, say]);
 
   const [adding, setAdding] = useState<{ type: "person"; name: string; dept?: number } | { type: "dept"; unit: string } | null>(null);
   const lookup = useMemo<Lookup>(() => {
@@ -109,7 +112,12 @@ export function FileScreen({ kind }: { kind: FileKind }) {
       addDept: (unit) => setAdding({ type: "dept", unit }),
     };
   }, [kind, boot.employees, boot.departments]);
-  const cols = useMemo(() => fileColumns(kind, header, lookup), [kind, header, lookup]);
+  const conflictOf = useMemo(() => new Map(data.conflicts.map((c) => [rows[c.index] as Row, c])), [data.conflicts, rows]);
+  const cols = useMemo(() => {
+    const base = fileColumns(kind, header, lookup);
+    const compare: Col<Row> = { label: "Đối chiếu", cell: (r) => { const c = conflictOf.get(r); return c ? <IconButton label="So sánh với file đã nhập" icon="warn" onClick={() => setDeciding(c)} /> : null; } };
+    return conflictOf.size ? [...base, compare] : base;
+  }, [kind, header, lookup, conflictOf]);
   const hidden = useMemo(() => (kind === "bcc" ? cols.map((c) => c.label).filter((l) => !attendanceVisible.includes(l) && l !== "#") : []), [kind, cols]);
   const filters = useMemo(() => filtersOf(kind, header, rows), [kind, header, rows]);
   const index = useMemo(() => new Map(rows.map((r, i) => [r, i])), [rows]);
@@ -150,7 +158,7 @@ export function FileScreen({ kind }: { kind: FileKind }) {
           <div className="filebar">
             <div className="fileicon"><Icon name="file" /></div>
             <div className="fileinfo"><b>{state.name}</b><span>{state.rows} dòng · {header.length} cột</span></div>
-            <IconButton label="Thay file" icon="upload" onClick={() => picker.current?.click()} />
+            <IconButton label="Nhập thêm file" icon="upload" onClick={() => picker.current?.click()} />
             <IconButton label="Xóa file" icon="del" danger onClick={() => setClearing(true)} />
           </div>
         ) : (
@@ -165,7 +173,7 @@ export function FileScreen({ kind }: { kind: FileKind }) {
         <input ref={picker} type="file" hidden accept=".xls,.xlsx,.xlsm,.xlsb" aria-label="Chọn file Excel" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
       </section>
       <section className="card">
-        <Table id={kind === "ot" ? "duyet-ot" : "cham-cong"} label={TITLES[kind].title} cols={cols} rows={rows} rowKey={(r) => String(index.get(r))} text={(r) => r.map((c) => String(c ?? "")).join(" ")} filters={filters} chooser hidden={hidden} pin={3} />
+        <Table id={kind === "ot" ? "duyet-ot" : "cham-cong"} label={TITLES[kind].title} cols={cols} rows={rows} rowKey={(r) => String(index.get(r))} text={(r) => r.map((c) => String(c ?? "")).join(" ")} filters={filters} chooser hidden={hidden} pin={3} rowClass={(r) => (conflictOf.has(r) ? "conflict" : "")} />
       </section>
       {problems && (
         <Notice title="Không thể xử lý file" onClose={() => setProblems(null)}>
@@ -176,12 +184,15 @@ export function FileScreen({ kind }: { kind: FileKind }) {
       )}
       {result && (
         <Notice title="Đã nhập file" onClose={() => setResult(null)}>
-          <p>Tệp: <b>{result.name}</b> · {result.outcome.count} dòng dữ liệu</p>
+          <p>Tệp: <b>{result.name}</b> · {result.outcome.count} dòng trong file</p>
           <p className="sec ok">File đúng cấu trúc và đã được nhập.</p>
+          <p>{result.outcome.added} dòng mới · {result.outcome.existing} dòng đã có đúng như vậy, bỏ qua · {result.outcome.conflicts} dòng khác dữ liệu đã có.</p>
+          {result.outcome.conflicts > 0 && <p className="sec warn">Các dòng khác dữ liệu đã có không được nhập. Dòng đang lưu được tô sáng trong bảng để anh so sánh và chọn giữ hay dùng dòng trong file.</p>}
           {result.outcome.created.length > 0 && <p className="sec ok">Đã tạo {result.outcome.created.length} phòng ban mới từ cột Đơn Vị: {result.outcome.created.join(", ")}.</p>}
           <Findings items={result.outcome.warnings} kind="warn" title="Cảnh báo (không chặn)" />
         </Notice>
       )}
+      {deciding && <RowConflict kind={kind} header={header} id={deciding.id} current={rows[deciding.index] as Row} offered={deciding.offered} onClose={() => setDeciding(null)} />}
       {adding?.type === "person" && <EmployeeDialog employee={null} prefill={adding.name} prefillDept={adding.dept} onClose={() => setAdding(null)} />}
       {adding?.type === "dept" && <DepartmentDialog department={null} prefill={adding.unit} onClose={() => setAdding(null)} />}
       {clearing && <Confirm title="Xóa file" onClose={() => setClearing(false)} onYes={() => void clear()}>Xóa file “{state.name}” và {state.rows} dòng dữ liệu? Thao tác này không hoàn tác.</Confirm>}

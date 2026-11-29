@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -326,4 +327,34 @@ func TestTheActivityLogIsServedNewestFirst(t *testing.T) {
 	testkit.Eq(t, "entries", [2]any{len(res.Entries), res.Entries[0].Action}, [2]any{2, "delete"})
 	testkit.NoError(t, e.st.Close())
 	testkit.Eq(t, "unreadable", e.status("GET", "/api/log", nil), http.StatusInternalServerError)
+}
+
+func TestImportsAddUpAndAConflictIsShownAndSettledFromThePage(t *testing.T) {
+	e := newEnv(t)
+	first := decode[importResult](t, e.call("POST", "/api/files/ot", upload("a.xls", otRow("An"))))
+	testkit.Eq(t, "first", [3]int{first.Added, first.Existing, first.Conflicts}, [3]int{1, 0, 0})
+	changed := otRow("An")
+	changed[fileimport.OTEnd] = 0.9
+	second := decode[importResult](t, e.call("POST", "/api/files/ot", upload("b.xls", changed, otRow("Bình"))))
+	testkit.Eq(t, "second", [3]int{second.Added, second.Existing, second.Conflicts}, [3]int{1, 0, 1})
+	rows := decode[fileRows](t, e.call("GET", "/api/data/ot", nil))
+	testkit.Eq(t, "two rows, one marked", [3]int{len(rows.Rows), len(rows.Conflicts), len(rows.Conflicts[0].Offered)}, [3]int{2, 1, 14})
+	testkit.Eq(t, "which row", rows.Conflicts[0].Index, 0)
+	id := rows.Conflicts[0].ID
+	path := "/api/data/ot/" + strconv.FormatInt(id, 10) + "/resolve"
+	testkit.Eq(t, "bad body", e.status("POST", path, "nope"), http.StatusBadRequest)
+	testkit.Eq(t, "bad kind", e.status("POST", "/api/data/zzz/1/resolve", resolveInput{}), http.StatusNotFound)
+	testkit.Eq(t, "bad id", e.status("POST", "/api/data/ot/x/resolve", resolveInput{}), http.StatusNotFound)
+	testkit.Eq(t, "take the file's row", e.status("POST", path, resolveInput{UseFile: true}), http.StatusNoContent)
+	testkit.Eq(t, "nothing left to decide", e.status("POST", path, resolveInput{UseFile: true}), http.StatusBadRequest)
+	after := decode[fileRows](t, e.call("GET", "/api/data/ot", nil))
+	testkit.Eq(t, "taken", [2]any{after.Rows[0][fileimport.OTEnd], len(after.Conflicts)}, [2]any{0.9, 0})
+}
+
+func TestACorruptOfferIsAnError(t *testing.T) {
+	e := newEnv(t)
+	testkit.NoError(t, e.st.AddRows(ctx, store.KindOvertime, "a", []store.Row{{Month: 202607, Data: "[1]"}}, nil))
+	id := testkit.Must(e.st.Rows(ctx, store.KindOvertime, 0)).At(t)[0].ID
+	testkit.NoError(t, e.st.AddRows(ctx, store.KindOvertime, "b", nil, map[int64]string{id: "nope"}))
+	testkit.Eq(t, "decode", e.status("GET", "/api/data/ot", nil), http.StatusInternalServerError)
 }

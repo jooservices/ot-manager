@@ -273,3 +273,37 @@ func TestOvertimeListsEachUnitOnceInFileOrder(t *testing.T) {
 	r := overtime(a, b, c)
 	testkit.Eq(t, "units", strings.Join(r.Units, ","), "Kế toán")
 }
+
+func TestKeysNameTheRowAndNumberRepeatsOfTheSamePersonAndDay(t *testing.T) {
+	a, b, c := good("Đặng Thu Hoa", 46204.0), good("ĐẶNG THU HOA", 46204.0), good("Đặng Thu Hoa", 46205.0)
+	testkit.Eq(t, "overtime", strings.Join(Keys(store.KindOvertime, [][]any{a, b, c}), ";"), "dang thu hoa|46204|1;dang thu hoa|46204|2;dang thu hoa|46205|1")
+	x, y := attRow("BTR001", 46204.0, 0.3, 0.7), attRow("BTR001", 46204.0, 0.3, 0.7)
+	testkit.Eq(t, "attendance", strings.Join(Keys(store.KindAttendance, [][]any{x, y}), ";"), "BTR001|46204|1;BTR001|46204|2")
+}
+
+func TestMergeAddsNewRowsAndNeverChangesStoredOnes(t *testing.T) {
+	kind := store.KindAttendance
+	// the same person and day twice are two rows; the first is identical, the second differs, a third is new
+	cells := [][]any{{"BTR001", "n", 46204.0, "a"}, {"BTR001", "n", 46204.0, "b"}, {"BTR002", "n", 46204.0, "c"}}
+	incoming := []store.Row{{Data: `["BTR001","n",46204,"a"]`}, {Data: `["BTR001","n",46204,"b"]`}, {Data: `["BTR002","n",46204,"c"]`}}
+	stored := []store.Row{{ID: 10, Data: `["BTR001","n",46204,"a"]`}, {ID: 11, Data: `["BTR001","n",46204,"x"]`}}
+	got := testkit.Must(Merge(kind, stored, cells, incoming)).At(t)
+	testkit.Eq(t, "counts", [3]int{len(got.Add), got.Same, len(got.Conflicts)}, [3]int{1, 1, 1})
+	testkit.Eq(t, "conflict", got.Conflicts[11], `["BTR001","n",46204,"b"]`)
+	testkit.Eq(t, "new", got.Add[0].Data, `["BTR002","n",46204,"c"]`)
+	_, err := Merge(kind, []store.Row{{ID: 1, Data: "{"}}, nil, nil)
+	testkit.Fails(t, "corrupt", err)
+}
+
+func TestAReportGivesItsCellsAndAStoredRowItsMonth(t *testing.T) {
+	r := overtime(good("An", 46204.0))
+	testkit.Eq(t, "cells", len(r.Cells()), 1)
+	m := testkit.Must(MonthOf(store.KindOvertime, `["","An","",""," 46204"]`)).At(t)
+	testkit.Eq(t, "text date is no date", m, 0)
+	m = testkit.Must(MonthOf(store.KindOvertime, `["","An","","",46204]`)).At(t)
+	testkit.Eq(t, "overtime", m, 202607)
+	m = testkit.Must(MonthOf(store.KindAttendance, `["BTR001","An",46235]`)).At(t)
+	testkit.Eq(t, "attendance", m, 202608)
+	_, err := MonthOf(store.KindOvertime, "{")
+	testkit.Fails(t, "bad json", err)
+}

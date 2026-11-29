@@ -112,10 +112,10 @@ func TestFilesAndTheWholeDataAreLogged(t *testing.T) {
 	s := open(t)
 	testkit.NoError(t, s.ReplaceFile(ctx, store.KindOvertime, "ot.xls", []store.Row{{Month: 202611, Data: "[]"}}))
 	e, _ := last(t, s)
-	testkit.Eq(t, "import", [3]string{e.Action, e.Entity, e.Summary}, [3]string{Import, "ot", "Nhập file Duyệt OT “ot.xls”: 1 dòng."})
+	testkit.Eq(t, "import", [3]string{e.Action, e.Entity, e.Summary}, [3]string{Import, "ot", "Nhập file Duyệt OT “ot.xls”, thay toàn bộ: 1 dòng."})
 	testkit.NoError(t, s.ReplaceFile(ctx, store.KindAttendance, "bcc.xls", nil))
 	e, _ = last(t, s)
-	testkit.Eq(t, "attendance", e.Summary, "Nhập file Chấm công “bcc.xls”: 0 dòng.")
+	testkit.Eq(t, "attendance", e.Summary, "Nhập file Chấm công “bcc.xls”, thay toàn bộ: 0 dòng.")
 	testkit.NoError(t, s.DeleteFile(ctx, store.KindOvertime))
 	e, _ = last(t, s)
 	testkit.Eq(t, "delete file", e.Summary, "Xóa file Duyệt OT “ot.xls”.")
@@ -169,4 +169,36 @@ func TestEachPartOfTheSampleDataIsOneEntry(t *testing.T) {
 	testkit.ErrIs(t, "failure", failing(ctx, "ot"), store.ErrNotFound)
 	_, n = last(t, s)
 	testkit.Eq(t, "a failed seed is not logged", n, 1)
+}
+
+func TestAnImportThatAddsRowsAndMarksConflictsIsOneEntry(t *testing.T) {
+	s := open(t)
+	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "a.xls", []store.Row{{Month: 202611, Data: "[1]"}}, nil))
+	e, _ := last(t, s)
+	testkit.Eq(t, "plain", [2]string{e.Action, e.Summary}, [2]string{Import, "Nhập file Duyệt OT “a.xls”: 1 dòng mới."})
+	id := testkit.Must(s.Rows(ctx, store.KindOvertime, 0)).At(t)[0].ID
+	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "b.xls", nil, map[int64]string{id: "[2]"}))
+	e, _ = last(t, s)
+	testkit.Eq(t, "with conflicts", e.Summary, "Nhập file Duyệt OT “b.xls”: 0 dòng mới, 1 dòng khác dữ liệu đã có (giữ nguyên, đã đánh dấu).")
+}
+
+func TestSettlingAConflictIsLogged(t *testing.T) {
+	s := open(t)
+	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "a.xls", []store.Row{{Month: 202611, Data: "[1]"}}, nil))
+	id := testkit.Must(s.Rows(ctx, store.KindAttendance, 0)).At(t)[0].ID
+	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "b.xls", nil, map[int64]string{id: "[2]"}))
+	testkit.NoError(t, s.UpdateRow(ctx, store.KindAttendance, store.Row{ID: id, Month: 202611, Data: "[2]"}))
+	e, _ := last(t, s)
+	testkit.Eq(t, "taken", [2]any{e.Entity, strings.Contains(e.Detail, `"before":"[1]"`)}, [2]any{"bcc", true})
+	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "c.xls", nil, map[int64]string{id: "[3]"}))
+	testkit.NoError(t, s.ClearConflict(ctx, store.KindAttendance, id))
+	e, _ = last(t, s)
+	testkit.Eq(t, "kept", e.Summary, "Giữ nguyên dòng 1 của Chấm công, bỏ dòng trong file.")
+}
+
+func TestNothingIsLoggedWhenSettlingFails(t *testing.T) {
+	s := closed(t)
+	testkit.Fails(t, "add", s.AddRows(ctx, store.KindOvertime, "x", nil, nil))
+	testkit.Fails(t, "update", s.UpdateRow(ctx, store.KindOvertime, store.Row{ID: 1}))
+	testkit.Fails(t, "keep", s.ClearConflict(ctx, store.KindOvertime, 1))
 }

@@ -19,9 +19,10 @@ type ActivityLog struct {
 }
 
 type AttendanceRow struct {
-	ID    int64
-	Month int64
-	Data  string
+	ID       int64
+	Month    int64
+	Data     string
+	Conflict string
 }
 
 type Department struct {
@@ -56,9 +57,10 @@ type Holiday struct {
 }
 
 type OtRow struct {
-	ID    int64
-	Month int64
-	Data  string
+	ID       int64
+	Month    int64
+	Data     string
+	Conflict string
 }
 
 type Setting struct {

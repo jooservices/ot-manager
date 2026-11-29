@@ -30,6 +30,9 @@ type Report struct {
 	Units []string
 	// Created are the departments the import added because they did not exist yet.
 	Created []string
+	// Added, Existing and Conflicts say what an import did with the rows: new rows stored, rows already stored
+	// exactly so, and stored rows that differ from the file and were marked instead of changed.
+	Added, Existing, Conflicts int
 }
 
 // problems collects the errors and warnings found while reading.
@@ -72,4 +75,25 @@ func (r Report) StoreRows() ([]store.Row, error) {
 		out[i] = store.Row{Month: row.Month, Data: string(data)}
 	}
 	return out, nil
+}
+
+// Cells are the cells of the valid rows, in file order.
+func (r Report) Cells() [][]any {
+	out := make([][]any, len(r.Rows))
+	for i, row := range r.Rows {
+		out[i] = row.Cells
+	}
+	return out
+}
+
+// MonthOf is the month (YYYYMM) of the row whose cells are given as a JSON array, 0 when its date is not valid.
+func MonthOf(kind store.Kind, data string) (int, error) {
+	var cells []any
+	if err := json.Unmarshal([]byte(data), &cells); err != nil {
+		return 0, fmt.Errorf("decode row: %w", err)
+	}
+	if kind == store.KindOvertime {
+		return dayMonth(cell(cells, OTDate)), nil
+	}
+	return dayMonth(cell(cells, AttDate)), nil
 }

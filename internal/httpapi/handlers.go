@@ -185,12 +185,15 @@ func (a *api) putRules(r *http.Request) (any, error) {
 
 // importResult is what the user sees after choosing a file.
 type importResult struct {
-	Stored   bool     `json:"stored"`
-	Errors   []string `json:"errors"`
-	Warnings []string `json:"warnings"`
-	Count    int      `json:"count"`
-	Groups   []string `json:"groups"`
-	Created  []string `json:"created"`
+	Stored    bool     `json:"stored"`
+	Errors    []string `json:"errors"`
+	Warnings  []string `json:"warnings"`
+	Count     int      `json:"count"`
+	Groups    []string `json:"groups"`
+	Created   []string `json:"created"`
+	Added     int      `json:"added"`
+	Existing  int      `json:"existing"`
+	Conflicts int      `json:"conflicts"`
 }
 
 type importInput struct {
@@ -221,6 +224,7 @@ func (a *api) importFile(r *http.Request) (any, error) {
 	return importResult{
 		Stored: len(report.Errors) == 0, Errors: nonNil(report.Errors), Warnings: nonNil(report.Warnings),
 		Count: len(report.Rows), Groups: nonNil(report.Groups), Created: nonNil(report.Created),
+		Added: report.Added, Existing: report.Existing, Conflicts: report.Conflicts,
 	}, nil
 }
 
@@ -233,8 +237,17 @@ func (a *api) clearFile(r *http.Request) (any, error) {
 }
 
 // fileRows is a stored file as the screens show it: the cells of the rows of one month.
+// rowConflict says that the displayed row at Index is the stored row ID, for which a later import offered other
+// content (Offered).
+type rowConflict struct {
+	Index   int   `json:"index"`
+	ID      int64 `json:"id"`
+	Offered []any `json:"offered"`
+}
+
 type fileRows struct {
-	Rows [][]any `json:"rows"`
+	Rows      [][]any       `json:"rows"`
+	Conflicts []rowConflict `json:"conflicts"`
 }
 
 func (a *api) fileRows(r *http.Request) (any, error) {
@@ -251,7 +264,32 @@ func (a *api) fileRows(r *http.Request) (any, error) {
 		return nil, err
 	}
 	cells, err := decodeRows(rows)
-	return fileRows{Rows: cells}, err
+	if err != nil {
+		return nil, err
+	}
+	conflicts, err := conflictsOf(rows)
+	return fileRows{Rows: cells, Conflicts: conflicts}, err
+}
+
+type resolveInput struct {
+	UseFile bool `json:"useFile"`
+}
+
+// resolveRow settles the conflict of one stored row.
+func (a *api) resolveRow(r *http.Request) (any, error) {
+	kind, err := kindOf(r)
+	if err != nil {
+		return nil, err
+	}
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	in, err := body[resolveInput](r)
+	if err != nil {
+		return nil, err
+	}
+	return nil, a.Importer.Resolve(r.Context(), kind, id, in.UseFile)
 }
 
 func (a *api) calculate(r *http.Request) (any, error) {

@@ -13,11 +13,11 @@ func TestReplaceFileKeepsOnlyTheLatestRows(t *testing.T) {
 	if _, err := s.FileInfo(ctx, KindOvertime); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("no file yet: %v", err)
 	}
-	first := []Row{{202611, `[1]`}, {202610, `[2]`}}
+	first := []Row{{Month: 202611, Data: `[1]`}, {Month: 202610, Data: `[2]`}}
 	if err := s.ReplaceFile(ctx, KindOvertime, "a.xls", first); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceFile(ctx, KindOvertime, "b.xls", []Row{{202611, `[3]`}}); err != nil {
+	if err := s.ReplaceFile(ctx, KindOvertime, "b.xls", []Row{{Month: 202611, Data: `[3]`}}); err != nil {
 		t.Fatal(err)
 	}
 	f, err := s.FileInfo(ctx, KindOvertime)
@@ -32,8 +32,8 @@ func TestReplaceFileKeepsOnlyTheLatestRows(t *testing.T) {
 
 func importBoth(t *testing.T, s *Store) {
 	t.Helper()
-	testkit.NoError(t, s.ReplaceFile(ctx, KindOvertime, "ot.xls", []Row{{202610, `[1]`}, {202611, `[2]`}}))
-	testkit.NoError(t, s.ReplaceFile(ctx, KindAttendance, "bcc.xls", []Row{{202609, `[3]`}, {202611, `[4]`}, {202611, `[5]`}}))
+	testkit.NoError(t, s.ReplaceFile(ctx, KindOvertime, "ot.xls", []Row{{Month: 202610, Data: `[1]`}, {Month: 202611, Data: `[2]`}}))
+	testkit.NoError(t, s.ReplaceFile(ctx, KindAttendance, "bcc.xls", []Row{{Month: 202609, Data: `[3]`}, {Month: 202611, Data: `[4]`}, {Month: 202611, Data: `[5]`}}))
 }
 
 func TestRowsPerKindAndMonth(t *testing.T) {
@@ -78,18 +78,18 @@ func TestReplaceAndDeleteReportDatabaseFailures(t *testing.T) {
 	}
 	for name, trigger := range triggers {
 		s := newStore(t)
-		if err := s.ReplaceFile(ctx, KindOvertime, "seed.xls", []Row{{202611, `[1]`}}); err != nil {
+		if err := s.ReplaceFile(ctx, KindOvertime, "seed.xls", []Row{{Month: 202611, Data: `[1]`}}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.db.ExecContext(ctx, trigger); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.ReplaceFile(ctx, KindOvertime, "n.xls", []Row{{202611, `[2]`}}); err == nil {
+		if err := s.ReplaceFile(ctx, KindOvertime, "n.xls", []Row{{Month: 202611, Data: `[2]`}}); err == nil {
 			t.Errorf("%s: replace must fail", name)
 		}
 	}
 	s := newStore(t)
-	if err := s.ReplaceFile(ctx, KindOvertime, "seed.xls", []Row{{202611, `[1]`}}); err != nil {
+	if err := s.ReplaceFile(ctx, KindOvertime, "seed.xls", []Row{{Month: 202611, Data: `[1]`}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.ExecContext(ctx, `CREATE TRIGGER t BEFORE DELETE ON ot_rows BEGIN SELECT RAISE(ABORT, 'no'); END`); err != nil {
@@ -107,5 +107,69 @@ func TestCorruptImportTimeIsReported(t *testing.T) {
 	}
 	if _, err := s.FileInfo(ctx, KindOvertime); err == nil {
 		t.Fatal("expected a parse error")
+	}
+}
+
+func TestAddRowsKeepsWhatIsStoredAndMarksTheConflicts(t *testing.T) {
+	for _, k := range []Kind{KindOvertime, KindAttendance} {
+		s := newStore(t)
+		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", []Row{{Month: 202611, Data: `[1]`}, {Month: 202611, Data: `[2]`}}, nil))
+		first := testkit.Must(s.Rows(ctx, k, 0)).At(t)
+		testkit.Eq(t, "two rows", [3]any{len(first), first[0].Conflict, first[0].ID > 0}, [3]any{2, "", true})
+		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", []Row{{Month: 202612, Data: `[3]`}}, map[int64]string{first[1].ID: `[9]`}))
+		rows := testkit.Must(s.Rows(ctx, k, 0)).At(t)
+		testkit.Eq(t, "three rows", len(rows), 3)
+		testkit.Eq(t, "marked", rows[1].Conflict, `[9]`)
+		testkit.Eq(t, "file name", testkit.Must(s.FileInfo(ctx, k)).At(t).Name, "b.xls")
+		testkit.NoError(t, s.AddRows(ctx, k, "c.xls", nil, nil))
+		testkit.Eq(t, "a new import settles the old marks", testkit.Must(s.Rows(ctx, k, 0)).At(t)[1].Conflict, "")
+	}
+	testkit.ErrIs(t, "unknown", newStore(t).AddRows(ctx, "x", "a", nil, nil), ErrUnknownKind)
+}
+
+func TestAddRowsFailsOnAClosedStoreAndOnAMarkForAMissingRow(t *testing.T) {
+	s := newStore(t)
+	testkit.NoError(t, s.Close())
+	testkit.Fails(t, "closed", s.AddRows(ctx, KindOvertime, "a", nil, nil))
+}
+
+func TestARowCanBeReadReplacedAndSettled(t *testing.T) {
+	for _, k := range []Kind{KindOvertime, KindAttendance} {
+		s := newStore(t)
+		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", []Row{{Month: 202611, Data: `[1]`}}, nil))
+		id := testkit.Must(s.Rows(ctx, k, 0)).At(t)[0].ID
+		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", nil, map[int64]string{id: `[2]`}))
+		got := testkit.Must(s.Row(ctx, k, id)).At(t)
+		testkit.Eq(t, "read", [3]any{got.Data, got.Conflict, got.Month}, [3]any{`[1]`, `[2]`, 202611})
+		testkit.NoError(t, s.UpdateRow(ctx, k, Row{ID: id, Month: 202612, Data: `[2]`}))
+		got = testkit.Must(s.Row(ctx, k, id)).At(t)
+		testkit.Eq(t, "replaced", [3]any{got.Data, got.Conflict, got.Month}, [3]any{`[2]`, "", 202612})
+		testkit.NoError(t, s.AddRows(ctx, k, "c.xls", nil, map[int64]string{id: `[3]`}))
+		testkit.NoError(t, s.ClearConflict(ctx, k, id))
+		testkit.Eq(t, "settled", testkit.Must(s.Row(ctx, k, id)).At(t).Conflict, "")
+		_, err := s.Row(ctx, k, id+99)
+		testkit.ErrIs(t, "missing", err, ErrNotFound)
+		testkit.ErrIs(t, "update missing", s.UpdateRow(ctx, k, Row{ID: id + 99}), ErrNotFound)
+		testkit.ErrIs(t, "clear missing", s.ClearConflict(ctx, k, id+99), ErrNotFound)
+	}
+	s := newStore(t)
+	_, err := s.Row(ctx, "x", 1)
+	testkit.ErrIs(t, "row kind", err, ErrUnknownKind)
+	testkit.ErrIs(t, "update kind", s.UpdateRow(ctx, "x", Row{}), ErrUnknownKind)
+	testkit.ErrIs(t, "clear kind", s.ClearConflict(ctx, "x", 1), ErrUnknownKind)
+}
+
+func TestAddRowsReportsAFailureInsideTheTransaction(t *testing.T) {
+	for _, tc := range []struct{ name, trigger string }{
+		{"insert", "CREATE TRIGGER no_insert BEFORE INSERT ON ot_rows BEGIN SELECT RAISE(ABORT, 'no'); END"},
+		{"mark", "CREATE TRIGGER no_mark BEFORE UPDATE ON ot_rows WHEN NEW.conflict <> '' BEGIN SELECT RAISE(ABORT, 'no'); END"},
+		{"clear", "DROP TABLE ot_rows"},
+	} {
+		s := newStore(t)
+		testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", []Row{{Month: 1, Data: "[1]"}}, nil))
+		id := testkit.Must(s.Rows(ctx, KindOvertime, 0)).At(t)[0].ID
+		_, err := s.db.ExecContext(ctx, tc.trigger)
+		testkit.NoError(t, err)
+		testkit.Fails(t, tc.name, s.AddRows(ctx, KindOvertime, "b", []Row{{Month: 2, Data: "[2]"}}, map[int64]string{id: "[3]"}))
 	}
 }

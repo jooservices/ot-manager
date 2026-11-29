@@ -14,8 +14,8 @@ func populated(t *testing.T) *Store {
 	testkit.Must(s.CreateEmployee(ctx, Employee{Code: "BTR001", Name: "An", DeptID: dept, Salary: 10})).At(t)
 	testkit.NoError(t, s.SaveHoliday(ctx, Holiday{Day: "2026-01-01", Name: "Tết", Src: "law"}))
 	testkit.NoError(t, s.PutSetting(ctx, "rules", "x"))
-	testkit.NoError(t, s.ReplaceFile(ctx, KindOvertime, "ot.xls", []Row{{202607, `[1]`}}))
-	testkit.NoError(t, s.ReplaceFile(ctx, KindAttendance, "bcc.xls", []Row{{202607, `[2]`}, {202607, `[3]`}}))
+	testkit.NoError(t, s.ReplaceFile(ctx, KindOvertime, "ot.xls", []Row{{Month: 202607, Data: `[1]`}}))
+	testkit.NoError(t, s.ReplaceFile(ctx, KindAttendance, "bcc.xls", []Row{{Month: 202607, Data: `[2]`}, {Month: 202607, Data: `[3]`}}))
 	return s
 }
 

@@ -188,11 +188,12 @@ describe("FileScreen without a file", () => {
   });
 
   it("shows why a file could not be read", async () => {
-    vi.mocked(excel.readSheet).mockRejectedValue(new Error("Tệp bị hỏng"));
     stubApi(empty("ot"));
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("Chọn file Excel");
-    await pick("hong.xls");
+    const unreadable = new File(["x"], "hong.xls");
+    Object.defineProperty(unreadable, "arrayBuffer", { value: () => Promise.reject(new Error("Tệp bị hỏng")) });
+    await userEvent.upload(chooser(), unreadable);
     expect(await screen.findByText("Tệp bị hỏng")).toBeVisible();
   });
 

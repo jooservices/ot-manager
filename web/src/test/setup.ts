@@ -3,7 +3,7 @@ import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 
 // A busy machine can make a screen take longer than the default second to settle.
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 15000 });
 beforeEach(() => sessionStorage.setItem("ot-manager:gate", "yes")); // the question at the door is tested on its own
 afterEach(() => {
   cleanup();

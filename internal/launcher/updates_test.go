@@ -15,7 +15,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +33,7 @@ func githubWith(t *testing.T, program string) *httptest.Server {
 	_, _ = tw.Write([]byte(program))
 	testkit.NoError(t, tw.Close())
 	testkit.NoError(t, gz.Close())
-	name := fmt.Sprintf("ot-manager_v0.2.0_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	name := "ot-manager_v0.2.0_linux_amd64.tar.gz"
 	sum := sha256.Sum256(pack.Bytes())
 	mux := http.NewServeMux()
 	var srv *httptest.Server
@@ -67,7 +66,7 @@ func TestAnUpdateReplacesTheProgramKeepsTheDataAndStartsTheNewVersion(t *testing
 	dir := t.TempDir()
 	var started []string
 	r := start(t, context.Background(), func(o *Options) {
-		o.DataDir, o.Version, o.Exe, o.GOOS, o.GOARCH = dir, "v0.1.0", exe, runtime.GOOS, runtime.GOARCH
+		o.DataDir, o.Version, o.Exe, o.GOOS, o.GOARCH = dir, "v0.1.0", exe, "linux", "amd64"
 		o.Updates = update.Checker{Repo: "o/n", API: gh.URL, Client: gh.Client()}
 		o.Start = func(name string, args ...string) error { started = append([]string{name}, args...); return nil }
 	})
@@ -83,6 +82,7 @@ func TestAnUpdateReplacesTheProgramKeepsTheDataAndStartsTheNewVersion(t *testing
 	_, err := os.Stat(filepath.Join(dir, "ot-manager.db"))
 	testkit.NoError(t, err)
 	again := start(t, context.Background(), func(o *Options) { o.DataDir = dir })
+	stopWhenDone(t, again)
 	contains(t, get(t, again.base+"/api/bootstrap"), `"key":"BTR"`)
 }
 
@@ -91,12 +91,23 @@ func TestAFailedStartOfTheNewVersionIsReported(t *testing.T) {
 	exe := filepath.Join(t.TempDir(), "ot-manager")
 	testkit.NoError(t, os.WriteFile(exe, []byte("old program"), 0o755))
 	r := start(t, context.Background(), func(o *Options) {
-		o.Version, o.Exe, o.GOOS, o.GOARCH = "v0.1.0", exe, runtime.GOOS, runtime.GOARCH
+		o.Version, o.Exe, o.GOOS, o.GOARCH = "v0.1.0", exe, "linux", "amd64"
 		o.Updates = update.Checker{Repo: "o/n", API: gh.URL, Client: gh.Client()}
 		o.Start = func(string, ...string) error { return errors.New("cannot start") }
 	})
 	testkit.Eq(t, "status", postUpdate(t, r.base), http.StatusOK)
 	testkit.Fails(t, "start error", r.wait(t))
+}
+
+// stopWhenDone shuts a server down at the end of the test, so that its data folder can be removed on every system.
+func stopWhenDone(t *testing.T, r running) {
+	t.Helper()
+	t.Cleanup(func() {
+		req := testkit.Must(http.NewRequest("POST", r.base+"/api/shutdown", nil)).At(t)
+		req.Header.Set("Origin", r.base)
+		_ = testkit.Must(http.DefaultClient.Do(req)).At(t).Body.Close()
+		testkit.NoError(t, r.wait(t))
+	})
 }
 
 func TestAnUpdateThatCannotBeFoundOrInstalledChangesNothing(t *testing.T) {
@@ -105,12 +116,14 @@ func TestAnUpdateThatCannotBeFoundOrInstalledChangesNothing(t *testing.T) {
 	r := start(t, context.Background(), func(o *Options) {
 		o.Version, o.Updates = "v0.1.0", update.Checker{Repo: "o/n", API: offline.URL, Client: offline.Client()}
 	})
+	stopWhenDone(t, r)
 	testkit.Eq(t, "no release", postUpdate(t, r.base), http.StatusBadGateway)
 	gh := githubWith(t, "x")
 	r2 := start(t, context.Background(), func(o *Options) {
-		o.Version, o.Exe, o.GOOS, o.GOARCH = "v0.1.0", filepath.Join(t.TempDir(), "missing"), runtime.GOOS, runtime.GOARCH
+		o.Version, o.Exe, o.GOOS, o.GOARCH = "v0.1.0", filepath.Join(t.TempDir(), "missing"), "linux", "amd64"
 		o.Updates = update.Checker{Repo: "o/n", API: gh.URL, Client: gh.Client()}
 	})
+	stopWhenDone(t, r2)
 	testkit.Eq(t, "cannot replace", postUpdate(t, r2.base), http.StatusBadGateway)
 }
 

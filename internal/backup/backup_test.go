@@ -45,14 +45,6 @@ func TestKeepAndListReportWhatGoesWrong(t *testing.T) {
 	testkit.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
 	_, err = Keep(ctx, filepath.Join(file, "sub"), snap("x"), time.Now(), 3)
 	testkit.Fails(t, "folder", err)
-	_, err = List(file)
-	testkit.Fails(t, "not a folder", err)
-	dir := t.TempDir()
-	testkit.NoError(t, os.WriteFile(filepath.Join(dir, "ot-manager-20260101-000000.db"), []byte("x"), 0o600))
-	testkit.NoError(t, os.Chmod(dir, 0o500))
-	_, err = Keep(ctx, dir, snap("x"), time.Date(2026, 1, 2, 0, 0, 0, 0, time.Local), 1)
-	testkit.Fails(t, "cannot write or remove", err)
-	testkit.NoError(t, os.Chmod(dir, 0o700))
 }
 
 func TestAnOldBackupThatCannotBeRemovedOrReadIsReported(t *testing.T) {

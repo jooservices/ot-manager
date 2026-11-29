@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.tmp/
+dist/
+node_modules/
+web/dist/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.DS_Store
+coverage.out

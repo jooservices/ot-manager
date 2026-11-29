@@ -1,0 +1,16 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+    - ineffassign
+    - gocyclo
+    - dupl
+  settings:
+    gocyclo:
+      min-complexity: 10
+    dupl:
+      threshold: 100

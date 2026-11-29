@@ -8,6 +8,16 @@ import (
 	"database/sql"
 )
 
+type ActivityLog struct {
+	ID      int64
+	At      string
+	Action  string
+	Entity  string
+	Subject string
+	Summary string
+	Detail  string
+}
+
 type AttendanceRow struct {
 	ID    int64
 	Month int64

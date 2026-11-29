@@ -14,7 +14,7 @@ import (
 )
 
 // tables lists every table with data, parents before children.
-var tables = []string{"departments", "employees", "holidays", "settings", "files", "ot_rows", "attendance_rows"}
+var tables = []string{"departments", "employees", "holidays", "settings", "files", "ot_rows", "attendance_rows", "activity_log"}
 
 // ErrBadBackup is returned when a file offered for restore is not a backup of this version.
 var ErrBadBackup = errors.New("not a backup of this version")

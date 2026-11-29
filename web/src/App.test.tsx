@@ -38,9 +38,10 @@ describe("App", () => {
     ["#ngay-le", "Ngày lễ"],
     ["#quy-tac-ot", "Quy tắc OT"],
     ["#du-lieu", "Dữ liệu"],
+    ["#nhat-ky", "Nhật ký"],
   ])("shows %s", async (hash, title) => {
     window.location.hash = hash;
-    stubApi({ "GET /api/data/ot": { body: { rows: [] } }, "GET /api/data/bcc": { body: { rows: [] } } });
+    stubApi({ "GET /api/data/ot": { body: { rows: [] } }, "GET /api/data/bcc": { body: { rows: [] } }, "GET /api/log": { body: { entries: [] } } });
     renderScreen(<App />, false);
     expect(await screen.findByRole("heading", { name: title })).toBeVisible();
   });

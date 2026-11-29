@@ -1,24 +1,23 @@
 import { useMemo, useState } from "react";
 import { Notice } from "../components/Dialog";
-import { Head, IconButton, Table } from "../components/Table";
+import { Plain } from "../components/Plain";
+import { Head, Table } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { hoursText, isoToVn, moneyText, weekdayNames } from "../lib/format";
+import { BAND_NAME, TYPE_NAME } from "../lib/ot";
 import { go } from "../lib/route";
 import { type Col, type Filter, showFiltered, uniq } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
 import type { DetailRow, SegmentRow, SummaryRow, UnregisteredRow } from "../types";
 import { EmployeeDialog } from "./People";
+import { PersonOt } from "./PersonOt";
 
-const TYPE_NAME: Record<string, string> = { ordinary: "Thường", rest: "Nghỉ", holiday: "Lễ" };
-const BAND_NAME = ["0h–6h", "6h–22h", "22h–24h"];
 const muted = (text: string, zero: boolean) => (zero ? <span className="muted">{text}</span> : text);
 const hoursCell = (m: number) => muted(hoursText(m), m === 0);
 const moneyCell = (n: number) => muted(moneyText(n), n === 0);
 const sum = <R,>(rows: R[], f: (r: R) => number) => rows.reduce((a, r) => a + f(r), 0);
 const YES_NO: [string, string][] = [["yes", "Có"], ["no", "Không"]];
-
-const nameLink = (name: string, id: number) => <button className="link plain" type="button" onClick={() => go("tinh-ot-chi-tiet", { emp: String(id) })}>{name}</button>;
 
 function hours<R>(label: string, f: (r: R) => number, tip?: string): Col<R> {
   return { label, tip, cls: "num", sort: f, cell: (r) => hoursCell(f(r)), total: (rows) => hoursText(sum(rows, f)) };
@@ -30,7 +29,7 @@ function money<R>(label: string, f: (r: R) => number): Col<R> {
 const summaryCols: Col<SummaryRow>[] = [
   { label: "#", cls: "num", cell: (_r, n) => String(n) },
   { label: "Mã NV", sort: (r) => r.code || "~", cell: (r) => r.code || "—" },
-  { label: "Họ và Tên", sort: (r) => r.name, cell: (r) => nameLink(r.name, r.employeeId) },
+  { label: "Họ và Tên", sort: (r) => r.name, cell: (r) => r.name },
   { label: "Phòng", sort: (r) => r.deptName, cell: (r) => r.deptName },
   { label: "Lương giờ (đ)", cls: "num", sort: (r) => r.hourly, cell: (r) => moneyText(r.hourly) },
   { label: "Số lần OT", cls: "num", sort: (r) => r.count, cell: (r) => muted(String(r.count), r.count === 0), total: (rows) => sum(rows, (r) => r.count) },
@@ -50,11 +49,11 @@ const summaryFilters = (rows: SummaryRow[]): Filter<SummaryRow>[] => [
   { label: "Có giờ chịu thuế", options: () => YES_NO, test: (r, v) => (v === "yes") === r.taxable > 0 },
 ];
 
-function detailCols(open: (r: DetailRow) => void, addPerson: (name: string) => void): Col<DetailRow>[] {
+function detailCols(addPerson: (name: string) => void): Col<DetailRow>[] {
   return [
     { label: "#", cls: "num", cell: (_r, n) => String(n) },
     { label: "Mã NV", sort: (r) => r.code || "~", cell: (r) => r.code || "—" },
-    { label: "Họ và Tên", sort: (r) => r.name, cell: (r) => (r.employeeId ? nameLink(r.name, r.employeeId) : r.name) },
+    { label: "Họ và Tên", sort: (r) => r.name, cell: (r) => r.name },
     { label: "Phòng", sort: (r) => r.deptName, cell: (r) => r.deptName || "—" },
     { label: "Ngày", sort: (r) => r.day, cell: (r) => `${isoToVn(r.day)} · ${weekdayNames[r.weekday]}` },
     { label: "Giờ duyệt", sort: (r) => r.start, cell: (r) => `${r.start}–${r.end}` },
@@ -77,7 +76,6 @@ function detailCols(open: (r: DetailRow) => void, addPerson: (name: string) => v
         </>
       ),
     },
-    { label: "Chi tiết", cell: (r) => <IconButton label="Xem cách tính" icon="eye" onClick={() => open(r)} /> },
   ];
 }
 
@@ -109,18 +107,6 @@ const segmentCols: Col<SegmentRow>[] = [
   { label: "Tiền OT chịu thuế (đ)", cell: (s) => moneyText(s.taxMoney) },
 ];
 
-/** A plain table inside a dialog, drawn like every other table but without search or paging. */
-function Plain<R>({ label, cols, rows }: { label: string; cols: Col<R>[]; rows: R[] }) {
-  return (
-    <div className="tablewrap">
-      <table aria-label={label}>
-        <thead><tr>{cols.map((c) => <th key={c.label}><span className="plain">{c.label}</span></th>)}</tr></thead>
-        <tbody>{rows.map((r, n) => <tr key={n}>{cols.map((c) => <td key={c.label}>{c.cell(r, n + 1)}</td>)}</tr>)}</tbody>
-      </table>
-    </div>
-  );
-}
-
 function RegistrationDialog({ row, hourly, onClose }: { row: DetailRow; hourly: number; onClose: () => void }) {
   return (
     <Notice title="Chi tiết tính OT" wide onClose={onClose}>
@@ -149,10 +135,11 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
   const { report } = app;
   const boot = useData();
   const [viewing, setViewing] = useState<DetailRow | null>(null);
+  const [person, setPerson] = useState<SummaryRow | null>(null);
   const [unregistered, setUnregistered] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const details = useMemo(() => report?.details ?? [], [report?.details]);
-  const cols = useMemo(() => detailCols(setViewing, setAdding), []);
+  const cols = useMemo(() => detailCols(setAdding), []);
   const filters = useMemo(() => detailFilters(details), [details]);
   const sumFilters = useMemo(() => summaryFilters(report?.summary ?? []), [report?.summary]);
   useMemo(() => {
@@ -205,12 +192,13 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
       {hasData && report && (
         <section className="card">
           {tab === "tinh-ot" ? (
-            <Table id="tinh-ot" label="Tổng hợp theo người" cols={summaryCols} rows={report.summary} rowKey={(r) => String(r.employeeId)} text={(r) => `${r.code} ${r.name} ${r.deptName}`} filters={sumFilters} chooser pin={3} toolbar={exportButton} />
+            <Table id="tinh-ot" label="Tổng hợp theo người" cols={summaryCols} rows={report.summary} rowKey={(r) => String(r.employeeId)} text={(r) => `${r.code} ${r.name} ${r.deptName}`} filters={sumFilters} chooser pin={3} toolbar={exportButton} onRowClick={setPerson} />
           ) : (
-            <Table id="tinh-ot-chi-tiet" label="Chi tiết từng lần OT" cols={cols} rows={details} rowKey={(r) => String(r.index)} text={(r) => (r.employeeId ? `${r.code} ${r.name} ${r.deptName}` : r.name)} filters={filters} chooser hidden={["Phòng"]} pin={3} toolbar={exportButton} />
+            <Table id="tinh-ot-chi-tiet" label="Chi tiết từng lần OT" cols={cols} rows={details} rowKey={(r) => String(r.index)} text={(r) => (r.employeeId ? `${r.code} ${r.name} ${r.deptName}` : r.name)} filters={filters} chooser hidden={["Phòng"]} pin={3} toolbar={exportButton} onRowClick={setViewing} />
           )}
         </section>
       )}
+      {person && report && <PersonOt row={person} details={details} employee={boot.employees.find((e) => e.id === person.employeeId)} rules={boot.rules} month={monthText} onClose={() => setPerson(null)} />}
       {viewing && <RegistrationDialog row={viewing} hourly={hourlyOf(viewing.employeeId)} onClose={() => setViewing(null)} />}
       {unregistered && report && (
         <Notice title="Có mặt ngoài giờ, không đăng ký OT" wide onClose={() => setUnregistered(false)}>

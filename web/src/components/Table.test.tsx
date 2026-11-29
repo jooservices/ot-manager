@@ -177,4 +177,33 @@ describe("Head and IconButton", () => {
     rerender(<IconButton label="Sửa" icon="edit" disabled onClick={onClick} />);
     expect(screen.getByRole("button", { name: "Sửa" })).toBeDisabled();
   });
+
+  describe("clicking a row", () => {
+    it("opens the row when it is clicked or Enter is pressed on it, but not when a control inside is used", async () => {
+      const open = vi.fn();
+      const withControl: Col<P>[] = [...cols, { label: "Mở", cell: (p) => <button type="button">Mở {p.id}</button> }];
+      show({ onRowClick: open, cols: withControl });
+      const first = body()[0] as HTMLElement;
+      await userEvent.click(within(first).getByText("Đặng Thu Hoa"));
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenLastCalledWith(people[0]);
+      await userEvent.click(within(first).getByRole("button", { name: "Mở 1" }));
+      expect(open).toHaveBeenCalledTimes(1);
+      first.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(open).toHaveBeenCalledTimes(2);
+      within(first).getByRole("button", { name: "Mở 1" }).focus();
+      await userEvent.keyboard("{Enter}");
+      expect(open).toHaveBeenCalledTimes(2);
+      await userEvent.keyboard("a");
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(first).toHaveClass("click");
+    });
+
+    it("leaves rows alone when nothing is to open", () => {
+      show();
+      expect(body()[0]).not.toHaveClass("click");
+      expect(body()[0]).not.toHaveAttribute("tabindex");
+    });
+  });
 });

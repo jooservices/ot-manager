@@ -155,6 +155,17 @@ export interface Report {
   unregistered: UnregisteredRow[];
 }
 
+/** One line of the activity log; `detail` is the data before and after as JSON, or empty. */
+export interface LogEntry {
+  id: number;
+  at: string;
+  action: string;
+  entity: string;
+  subject: string;
+  summary: string;
+  detail: string;
+}
+
 export type SeedPart = "departments" | "employees" | "ot" | "bcc";
 export interface DataState {
   empty: boolean;

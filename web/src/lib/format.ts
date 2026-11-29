@@ -81,4 +81,18 @@ export const fold = (s: string): string =>
 export const serialIso = (serial: number): string => serialToDate(Math.floor(serial)).toISOString().slice(0, 10);
 
 /** A department name reduced to what identifies it: "Phòng Bảo trì" and "BẢO TRÌ" both become "bao tri". */
+/** A moment from the server (RFC 3339) as the person's local "dd/mm/yyyy hh:mm:ss". */
+export function timestampText(iso: string): string {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/** The local calendar day of a moment from the server, as "yyyy-mm-dd". */
+export function localDay(iso: string): string {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 export const deptKey = (name: string): string => fold(name).replace(/^(phong|ban)\s+/, "").replace(/\s+/g, " ").trim();

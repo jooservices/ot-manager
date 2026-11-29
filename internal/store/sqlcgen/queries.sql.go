@@ -32,6 +32,17 @@ func (q *Queries) CountEmployeesInDepartment(ctx context.Context, deptID sql.Nul
 	return count, err
 }
 
+const countLog = `-- name: CountLog :one
+SELECT COUNT(*) FROM activity_log
+`
+
+func (q *Queries) CountLog(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countLog)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countOtRows = `-- name: CountOtRows :one
 SELECT COUNT(*) FROM ot_rows
 `
@@ -229,6 +240,31 @@ func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) 
 	return id, err
 }
 
+const insertLog = `-- name: InsertLog :exec
+INSERT INTO activity_log (at, action, entity, subject, summary, detail) VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type InsertLogParams struct {
+	At      string
+	Action  string
+	Entity  string
+	Subject string
+	Summary string
+	Detail  string
+}
+
+func (q *Queries) InsertLog(ctx context.Context, arg InsertLogParams) error {
+	_, err := q.db.ExecContext(ctx, insertLog,
+		arg.At,
+		arg.Action,
+		arg.Entity,
+		arg.Subject,
+		arg.Summary,
+		arg.Detail,
+	)
+	return err
+}
+
 const insertOtRow = `-- name: InsertOtRow :exec
 INSERT INTO ot_rows (month, data) VALUES (?, ?)
 `
@@ -380,6 +416,41 @@ func (q *Queries) ListHolidays(ctx context.Context) ([]Holiday, error) {
 	for rows.Next() {
 		var i Holiday
 		if err := rows.Scan(&i.Day, &i.Name, &i.Src); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLog = `-- name: ListLog :many
+SELECT id, at, action, entity, subject, summary, detail FROM activity_log ORDER BY id DESC LIMIT ?
+`
+
+func (q *Queries) ListLog(ctx context.Context, limit int64) ([]ActivityLog, error) {
+	rows, err := q.db.QueryContext(ctx, listLog, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ActivityLog
+	for rows.Next() {
+		var i ActivityLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.Action,
+			&i.Entity,
+			&i.Subject,
+			&i.Summary,
+			&i.Detail,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

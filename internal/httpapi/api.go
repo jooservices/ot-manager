@@ -25,6 +25,7 @@ type Data interface {
 	Months(ctx context.Context) ([]int, error)
 	Backup(ctx context.Context) ([]byte, error)
 	Restore(ctx context.Context, data []byte) error
+	LogEntries(ctx context.Context, limit int64) ([]store.LogEntry, error)
 }
 
 // Maintenance adds sample data and resets the application.
@@ -96,6 +97,7 @@ func (a *api) routes() map[string]route {
 		"POST /api/seed/{part}":            a.seed,
 		"POST /api/reset":                  a.reset,
 		"GET /api/state":                   a.state,
+		"GET /api/log":                     a.activityLog,
 		"GET /api/backup":                  a.backup,
 		"POST /api/restore":                a.restore,
 		"POST /api/shutdown":               a.shutdown,

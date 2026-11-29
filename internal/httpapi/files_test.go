@@ -317,3 +317,13 @@ func TestImportingAnOvertimeFileReportsAndStoresTheDepartmentsItCreated(t *testi
 	b := decode[bootstrap](t, e.call("GET", "/api/bootstrap", nil))
 	testkit.Eq(t, "departments", len(b.Departments), 1)
 }
+
+func TestTheActivityLogIsServedNewestFirst(t *testing.T) {
+	e := newEnv(t)
+	testkit.NoError(t, e.st.Log(ctx, store.LogEntry{Action: "create", Entity: "employee", Subject: "An", Summary: "Thêm An"}))
+	testkit.NoError(t, e.st.Log(ctx, store.LogEntry{Action: "delete", Entity: "employee", Subject: "An", Summary: "Xóa An"}))
+	res := decode[struct{ Entries []store.LogEntry }](t, e.call("GET", "/api/log", nil))
+	testkit.Eq(t, "entries", [2]any{len(res.Entries), res.Entries[0].Action}, [2]any{2, "delete"})
+	testkit.NoError(t, e.st.Close())
+	testkit.Eq(t, "unreadable", e.status("GET", "/api/log", nil), http.StatusInternalServerError)
+}

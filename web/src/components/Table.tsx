@@ -4,6 +4,9 @@ import {
   type Col, type DateRange, type Filter, type FilterValues, filterActive, filterRows, isDateFilter, nextSort, pageCount, pageRows, searchRows, sortRows, tableState,
 } from "../lib/tableLogic";
 
+/** True for what has its own click inside a row: a button, a link or a form control. */
+const isControl = (target: EventTarget): boolean => target instanceof Element && target.closest("button, a, input, select, label") !== null;
+
 export const PAGE_SIZES = [10, 25, 50] as const;
 
 export interface Selection {
@@ -31,11 +34,13 @@ export interface TableProps<R> {
   rowClass?: (row: R) => string;
   /** Adds a checkbox to each row (in the first column) and one in the header that selects every filtered row. */
   select?: Selection;
+  /** Makes each row open something when it is clicked (or when Enter is pressed on it). Controls inside the row keep their own click. */
+  onRowClick?: (row: R) => void;
 }
 
 /** One table for the whole application: search, filter row, column chooser, sort, totals, paging. */
 export function Table<R>(props: TableProps<R>) {
-  const { id, label, cols, rows, rowKey, text, filters = [], pin = 0, pinW = [56, 96], chooser, hidden = [], toolbar, rowClass, select } = props;
+  const { id, label, cols, rows, rowKey, text, filters = [], pin = 0, pinW = [56, 96], chooser, hidden = [], toolbar, rowClass, select, onRowClick } = props;
   const state = tableState(id);
   const [, redraw] = useState(0);
   const update = (patch: Partial<typeof state>) => {
@@ -162,7 +167,13 @@ export function Table<R>(props: TableProps<R>) {
           </thead>
           <tbody>
             {shown.map((r, n) => (
-              <tr key={rowKey(r)} className={rowClass?.(r) || undefined}>
+              <tr
+                key={rowKey(r)}
+                className={cls(rowClass?.(r), onRowClick && "click") || undefined}
+                tabIndex={onRowClick ? 0 : undefined}
+                onClick={onRowClick && ((e) => { if (!isControl(e.target)) onRowClick(r); })}
+                onKeyDown={onRowClick && ((e) => { if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(r); })}
+              >
                 {visible.map((i, k) => {
                   const c = cols[i] as Col<R>;
                   return (

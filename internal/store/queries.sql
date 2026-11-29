@@ -93,3 +93,12 @@ SELECT COUNT(*) FROM ot_rows;
 
 -- name: CountAttendanceRows :one
 SELECT COUNT(*) FROM attendance_rows;
+
+-- name: InsertLog :exec
+INSERT INTO activity_log (at, action, entity, subject, summary, detail) VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: ListLog :many
+SELECT id, at, action, entity, subject, summary, detail FROM activity_log ORDER BY id DESC LIMIT ?;
+
+-- name: CountLog :one
+SELECT COUNT(*) FROM activity_log;

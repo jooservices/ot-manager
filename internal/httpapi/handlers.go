@@ -288,6 +288,15 @@ func (a *api) seed(r *http.Request) (any, error) {
 
 func (a *api) reset(r *http.Request) (any, error) { return nil, a.Maintenance.Reset(r.Context()) }
 
+// logLimit is how many of the latest entries the log screen receives.
+const logLimit = 5000
+
+// activityLog is the latest entries of the activity log, newest first.
+func (a *api) activityLog(r *http.Request) (any, error) {
+	entries, err := a.Data.LogEntries(r.Context(), logLimit)
+	return map[string]any{"entries": entries}, err
+}
+
 func (a *api) state(r *http.Request) (any, error) { return a.Maintenance.State(r.Context()) }
 
 func (a *api) backup(r *http.Request) (any, error) {

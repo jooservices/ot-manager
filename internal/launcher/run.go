@@ -17,6 +17,7 @@ import (
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/httpapi"
 	"github.com/jooservices/ot-manager/internal/importer"
+	"github.com/jooservices/ot-manager/internal/journal"
 	"github.com/jooservices/ot-manager/internal/maintenance"
 	"github.com/jooservices/ot-manager/internal/rules"
 	"github.com/jooservices/ot-manager/internal/sample"
@@ -44,12 +45,12 @@ var ensureDefaults = func(ctx context.Context, st *store.Store) error {
 
 // services wires the store to the HTTP API.
 func services(st *store.Store, o Options, stop func()) httpapi.Config {
-	holidays := directory.NewHolidays(st)
-	imp := importer.New(st)
+	logged := journal.New(st) // what a person does through the pages is logged; the sample data is one entry per part
+	seed := logged.Seeded(func(ctx context.Context, part string) error { return sample.Seed(ctx, st, importer.New(st), part) })
 	return httpapi.Config{
-		Departments: directory.NewDepartments(st), Employees: directory.NewEmployees(st), Holidays: holidays,
-		Rules: rules.New(st), Importer: imp, Calculation: calculation.New(st, rules.New(st)), Data: st,
-		Maintenance: maintenance.New(st, holidays, func(ctx context.Context, part string) error { return sample.Seed(ctx, st, imp, part) }),
+		Departments: directory.NewDepartments(logged), Employees: directory.NewEmployees(logged), Holidays: directory.NewHolidays(logged),
+		Rules: rules.New(logged), Importer: importer.New(logged), Calculation: calculation.New(st, rules.New(st)), Data: logged,
+		Maintenance: maintenance.New(logged, directory.NewHolidays(st), seed),
 		Shutdown:    stop, Web: o.Web, Version: o.Version,
 	}
 }

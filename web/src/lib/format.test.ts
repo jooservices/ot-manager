@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  cellText, deptKey, fold, hoursText, isoToVn, moneyText, monthLabel, monthOfSerial, numberText, serialDate, serialTime, vnToIso, weekdayNames,
+  cellText, deptKey, localDay, timestampText, fold, hoursText, isoToVn, moneyText, monthLabel, monthOfSerial, numberText, serialDate, serialTime, vnToIso, weekdayNames,
 } from "./format";
 
 describe("format", () => {
@@ -49,5 +49,13 @@ describe("format", () => {
   it("folds accents and case", () => {
     expect(fold("Đặng Thu Hoa")).toBe("dang thu hoa");
     expect(fold("ĐẶNG")).toBe("dang");
+  });
+});
+
+describe("moments from the server", () => {
+  const moment = new Date(2026, 10, 30, 9, 5, 7).toISOString();
+  it("are shown in local time", () => {
+    expect(timestampText(moment)).toBe("30/11/2026 09:05:07");
+    expect(localDay(moment)).toBe("2026-11-30");
   });
 });

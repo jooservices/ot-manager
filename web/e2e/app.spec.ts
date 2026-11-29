@@ -129,6 +129,13 @@ test("importing the OT list creates the departments it names and offers to add t
   await page.goto("/#phong-ban");
   await expect(page.getByText(/BẢO TRÌ/).first()).toBeVisible();
   await expect(page.getByRole("link", { name: /Tính OT/ })).not.toHaveAttribute("aria-disabled", "true");
+  await go(page, /Nhật ký/);
+  await expect(page.getByText(/Nhập file Duyệt OT “1 DS KY OT.xls”: \d+ dòng\./).first()).toBeVisible();
+  await expect(page.getByText("Thêm phòng “BẢO TRÌ” (key BTA).").first()).toBeVisible();
+  await expect(page.getByText("Đặt lại dữ liệu về ban đầu.").first()).toBeVisible();
+  await page.getByRole("button", { name: "Xem chi tiết" }).first().click();
+  await expect(page.getByRole("dialog", { name: "Chi tiết thay đổi" })).toBeVisible();
+  await page.getByRole("button", { name: "Đóng" }).click();
 });
 
 test("the sample data gives the calculation, the detail and the export", async ({ page }) => {
@@ -137,10 +144,14 @@ test("the sample data gives the calculation, the detail and the export", async (
   await go(page, /Tính OT/);
   await expect(page.getByText("Tiền OT chịu thuế", { exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "BTR001", exact: true }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Đặng Thu Hoa" }).click();
+  await page.getByRole("row", { name: /Đặng Thu Hoa/ }).first().click();
+  const person = page.getByRole("dialog", { name: "Chi tiết tính OT" });
+  await expect(person.getByRole("table", { name: "Cách tính tiền OT" })).toBeVisible();
+  await expect(person.getByText(/Thành tiền = giờ × hệ số × lương giờ/)).toBeVisible();
+  await person.getByRole("button", { name: "Xem từng lần OT của người này" }).click();
   await expect(page.getByRole("link", { name: "Chi tiết từng lần OT" })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Xem cách tính" }).first().click();
-  await expect(page.getByRole("dialog", { name: "Chi tiết tính OT" })).toBeVisible();
+  await page.getByRole("table", { name: "Chi tiết từng lần OT" }).getByRole("row").nth(1).click();
+  await expect(page.getByRole("dialog", { name: "Chi tiết tính OT" }).getByRole("table", { name: "Chi tiết theo khung giờ" })).toBeVisible();
   await page.getByRole("button", { name: "Đóng" }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Xuất Excel" }).click();

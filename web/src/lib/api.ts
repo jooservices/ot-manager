@@ -1,4 +1,4 @@
-import type { Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Row, Settings } from "../types";
+import type { LogEntry, Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Row, Settings } from "../types";
 
 /** An error the server explained in words for the user. */
 export class ApiError extends Error {
@@ -62,6 +62,7 @@ export const api = {
   calculation: (month: number) => json<Report>("GET", `/api/calculation?month=${month}`),
   seed: (part: SeedPart) => json<void>("POST", `/api/seed/${part}`),
   reset: () => json<void>("POST", "/api/reset"),
+  log: () => json<{ entries: LogEntry[] }>("GET", "/api/log").then((r) => r.entries),
   state: () => json<DataState>("GET", "/api/state"),
   restore: (data: ArrayBuffer) => send("POST", "/api/restore", data, "application/octet-stream").then(() => undefined),
   shutdown: () => json<void>("POST", "/api/shutdown"),

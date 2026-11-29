@@ -29,6 +29,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { id: "quy-tac-ot", label: "Quy tắc OT", sub: "Mốc giờ, hệ số", icon: "quytac" },
       { id: "ngay-le", label: "Ngày lễ", sub: "Lịch cả năm", icon: "ngayle" },
       { id: "du-lieu", label: "Dữ liệu", sub: "Mẫu, sao lưu", icon: "data" },
+      { id: "nhat-ky", label: "Nhật ký", sub: "Đã làm gì", icon: "file" },
     ],
   },
 ];

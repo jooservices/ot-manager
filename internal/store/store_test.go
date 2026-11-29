@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/jooservices/ot-manager/internal/store/sqlcgen"
 	"github.com/jooservices/ot-manager/internal/testkit"
@@ -212,4 +213,27 @@ func TestClosedStoreReportsEveryError(t *testing.T) {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
+}
+
+func TestTheActivityLogKeepsEntriesNewestFirstAndSurvivesAReset(t *testing.T) {
+	s := testkit.Must(Open(ctx, ":memory:")).At(t)
+	t.Cleanup(func() { _ = s.Close() })
+	now = func() time.Time { return time.Date(2026, 11, 30, 9, 5, 0, 0, time.FixedZone("x", 7*3600)) }
+	t.Cleanup(func() { now = time.Now })
+	testkit.NoError(t, s.Log(ctx, LogEntry{Action: "create", Entity: "employee", Subject: "An", Summary: "Thêm An", Detail: `{"after":1}`}))
+	testkit.NoError(t, s.Log(ctx, LogEntry{Action: "delete", Entity: "employee", Subject: "An", Summary: "Xóa An"}))
+	got := testkit.Must(s.LogEntries(ctx, 10)).At(t)
+	testkit.Eq(t, "newest first", [3]any{len(got), got[0].Action, got[1].Detail}, [3]any{2, "delete", `{"after":1}`})
+	testkit.Eq(t, "stamped in UTC", got[0].At, "2026-11-30T02:05:00Z")
+	testkit.Eq(t, "limit", len(testkit.Must(s.LogEntries(ctx, 1)).At(t)), 1)
+	testkit.NoError(t, s.Reset(ctx))
+	testkit.Eq(t, "kept", len(testkit.Must(s.LogEntries(ctx, 10)).At(t)), 2)
+}
+
+func TestTheActivityLogFailsOnAClosedStore(t *testing.T) {
+	s := testkit.Must(Open(ctx, ":memory:")).At(t)
+	testkit.NoError(t, s.Close())
+	testkit.Fails(t, "log", s.Log(ctx, LogEntry{}))
+	_, err := s.LogEntries(ctx, 1)
+	testkit.Fails(t, "entries", err)
 }

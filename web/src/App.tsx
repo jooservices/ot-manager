@@ -6,6 +6,7 @@ import { Data } from "./screens/Data";
 import { Departments } from "./screens/Departments";
 import { FileScreen } from "./screens/FileScreen";
 import { Holidays } from "./screens/Holidays";
+import { Log } from "./screens/Log";
 import { People } from "./screens/People";
 import { Rules } from "./screens/Rules";
 import { useApp } from "./state/AppState";
@@ -35,6 +36,7 @@ export function App() {
       {view === "ngay-le" && <Holidays />}
       {view === "quy-tac-ot" && <Rules key={rulesKey} onDirty={setDirty} />}
       {view === "du-lieu" && <Data />}
+      {view === "nhat-ky" && <Log />}
     </Shell>
   );
 }

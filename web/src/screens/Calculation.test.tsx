@@ -20,6 +20,8 @@ const openDetail = async (initial: Record<string, string> = {}, body = report())
   renderScreen(<Calculation tab="tinh-ot-chi-tiet" initial={initial} />);
   await screen.findByRole("table", { name: "Chi tiết từng lần OT" });
 };
+/** The n-th row of the detail table, which opens the explanation when clicked. */
+const rowOf = (n: number): HTMLElement => within(screen.getByRole("table", { name: "Chi tiết từng lần OT" })).getAllByRole("row")[n + 1] as HTMLElement;
 const pick = (label: string, value: string) => userEvent.selectOptions(screen.getByLabelText(label), value);
 
 describe("Calculation summary", () => {
@@ -94,10 +96,28 @@ describe("Calculation summary", () => {
     await exerciseTable("Tổng hợp theo người");
   });
 
-  it("goes to the detail of a person from the name", async () => {
+  it("explains the pay of a person when the row is clicked, and goes on to their registrations", async () => {
     await openSummary();
-    await userEvent.click(screen.getByRole("button", { name: "Đặng Thu Hoa" }));
+    await userEvent.click(within(screen.getByRole("table", { name: "Tổng hợp theo người" })).getAllByRole("row")[1] as HTMLElement);
+    const dialog = within(await screen.findByRole("dialog", { name: "Chi tiết tính OT" }));
+    expect(dialog.getByText(/Đặng Thu Hoa/)).toBeVisible();
+    expect(dialog.getByRole("table", { name: "Cách tính tiền OT" })).toBeVisible();
+    expect(dialog.getByRole("table", { name: "Các lần OT trong tháng" })).toBeVisible();
+    expect(dialog.getByText(/Thành tiền = giờ × hệ số × lương giờ/)).toBeVisible();
+    expect(dialog.getByText(/Lương giờ: .*60\.000 đ/)).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Xem từng lần OT của người này" }));
     expect(window.location.hash).toBe("#tinh-ot-chi-tiet?emp=1");
+  });
+
+  it("says when a person has no paid hours or no salary", async () => {
+    await openSummary();
+    await userEvent.click(within(screen.getByRole("table", { name: "Tổng hợp theo người" })).getAllByRole("row")[3] as HTMLElement);
+    const dialog = within(await screen.findByRole("dialog", { name: "Chi tiết tính OT" }));
+    expect(dialog.getByText("Tháng này người này không có giờ OT nào được tính tiền.")).toBeVisible();
+    expect(dialog.getByText(/chưa có lương nên chưa tính được tiền/)).toBeVisible();
+    expect(dialog.queryByRole("table", { name: "Các lần OT trong tháng" })).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Đóng" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("asks for data when there is none", async () => {
@@ -124,7 +144,7 @@ describe("Calculation detail", () => {
     await openDetail({}, report({ details: [detailRow({ types: ["holiday", "rest", "ordinary"] }), detailRow({ index: 1, employeeId: 0, code: "", name: "Ai Đó" })] }));
     expect(screen.getByText("Lễ", { selector: ".chip" })).toHaveClass("bad");
     expect(screen.getByText("Nghỉ", { selector: ".chip" })).toHaveClass("wait");
-    await userEvent.click(screen.getAllByRole("button", { name: "Xem cách tính" })[1] as HTMLElement);
+    await userEvent.click(rowOf(1));
     expect(await screen.findByText(/Tiền OT = giờ × hệ số × lương giờ \(— đ\)/)).toBeVisible();
   });
 
@@ -179,7 +199,7 @@ describe("Calculation detail", () => {
 
   it("explains how a registration was calculated", async () => {
     await openDetail();
-    await userEvent.click(screen.getAllByRole("button", { name: "Xem cách tính" })[0] as HTMLElement);
+    await userEvent.click(rowOf(0));
     const dialog = within(await screen.findByRole("dialog", { name: "Chi tiết tính OT" }));
     expect(dialog.getByText("6h–22h")).toBeVisible();
     expect(dialog.getByText("22h–24h")).toBeVisible();
@@ -191,14 +211,14 @@ describe("Calculation detail", () => {
 
   it("says when a registration has no paid time, even without a person", async () => {
     await openDetail();
-    await userEvent.click(screen.getAllByRole("button", { name: "Xem cách tính" })[1] as HTMLElement);
+    await userEvent.click(rowOf(1));
     expect(await screen.findByText("Lần OT này không có giờ nào được tính tiền.")).toBeVisible();
     expect(screen.getByText(/Có mặt —/)).toBeVisible();
   });
 
   it("shows no code or department for a registration without them", async () => {
     await openDetail({}, report({ details: [detailRow({ code: "", deptName: "", segments: [detailRow().segments[0] as never] })] }));
-    await userEvent.click(screen.getByRole("button", { name: "Xem cách tính" }));
+    await userEvent.click(rowOf(0));
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText(/Đặng Thu Hoa · 03\/08\/2026/)).toBeVisible();
   });

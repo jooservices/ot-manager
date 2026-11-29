@@ -1,0 +1,106 @@
+package store
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/jooservices/ot-manager/internal/testkit"
+)
+
+func populated(t *testing.T) *Store {
+	t.Helper()
+	s := newStore(t)
+	dept := newDept(t, s, "BTR", "Bảo trì")
+	testkit.Must(s.CreateEmployee(ctx, Employee{Code: "BTR001", Name: "An", DeptID: dept, Salary: 10})).At(t)
+	testkit.NoError(t, s.SaveHoliday(ctx, Holiday{Day: "2026-01-01", Name: "Tết", Src: "law"}))
+	testkit.NoError(t, s.PutSetting(ctx, "rules", "x"))
+	testkit.NoError(t, s.ReplaceFile(ctx, KindOvertime, "ot.xls", []Row{{202607, `[1]`}}))
+	testkit.NoError(t, s.ReplaceFile(ctx, KindAttendance, "bcc.xls", []Row{{202607, `[2]`}, {202607, `[3]`}}))
+	return s
+}
+
+func TestBackupCanBeRestoredIntoAnotherStore(t *testing.T) {
+	data := testkit.Must(populated(t).Backup(ctx)).At(t)
+	other := newStore(t)
+	newDept(t, other, "OLD", "Phòng cũ")
+	testkit.NoError(t, other.Restore(ctx, data))
+	depts := testkit.Must(other.Departments(ctx)).At(t)
+	testkit.Eq(t, "departments", [2]any{len(depts), depts[0].Key}, [2]any{1, "BTR"})
+	testkit.Eq(t, "employees", len(testkit.Must(other.Employees(ctx)).At(t)), 1)
+	testkit.Eq(t, "holidays", len(testkit.Must(other.Holidays(ctx)).At(t)), 1)
+	testkit.Eq(t, "overtime rows", testkit.Must(other.RowCount(ctx, KindOvertime)).At(t), 1)
+	testkit.Eq(t, "attendance rows", testkit.Must(other.RowCount(ctx, KindAttendance)).At(t), 2)
+	v, ok, _ := other.Setting(ctx, "rules")
+	testkit.Eq(t, "setting", [2]any{v, ok}, [2]any{"x", true})
+}
+
+func TestAfterARestoreNewRowsContinueTheNumbering(t *testing.T) {
+	data := testkit.Must(populated(t).Backup(ctx)).At(t)
+	other := newStore(t)
+	testkit.NoError(t, other.Restore(ctx, data))
+	id := newDept(t, other, "KHO", "Kho")
+	testkit.Eq(t, "next id", id, int64(2))
+}
+
+func TestRestoreRefusesWhatIsNotABackup(t *testing.T) {
+	s := populated(t)
+	testkit.ErrIs(t, "random bytes", s.Restore(ctx, []byte("not a database at all, just text")), ErrBadBackup)
+	testkit.Eq(t, "unchanged", len(testkit.Must(s.Employees(ctx)).At(t)), 1)
+}
+
+func TestRestoreRefusesAnotherSchemaVersion(t *testing.T) {
+	other := newStore(t)
+	testkit.Must(other.db.ExecContext(ctx, "PRAGMA user_version = 99")).At(t)
+	data := testkit.Must(other.Backup(ctx)).At(t)
+	testkit.ErrIs(t, "version", populated(t).Restore(ctx, data), ErrBadBackup)
+}
+
+func TestRestoreRollsBackWhenATableIsMissing(t *testing.T) {
+	broken := newStore(t)
+	testkit.Must(broken.db.ExecContext(ctx, "DROP TABLE holidays")).At(t)
+	data := testkit.Must(broken.Backup(ctx)).At(t)
+	s := populated(t)
+	testkit.Fails(t, "missing table", s.Restore(ctx, data))
+	testkit.Eq(t, "unchanged", len(testkit.Must(s.Holidays(ctx)).At(t)), 1)
+}
+
+func TestBackupAndRestoreOnAClosedStoreFail(t *testing.T) {
+	s := newStore(t)
+	data := testkit.Must(s.Backup(ctx)).At(t)
+	testkit.NoError(t, s.Close())
+	_, err := s.Backup(ctx)
+	testkit.Fails(t, "backup", err)
+	testkit.Fails(t, "restore", s.Restore(ctx, data))
+}
+
+func TestTemporaryDirectoryFailuresAreReturned(t *testing.T) {
+	boom := errors.New("disk full")
+	old := makeTemp
+	makeTemp = func(string, string) (string, error) { return "", boom }
+	t.Cleanup(func() { makeTemp = old })
+	s := newStore(t)
+	_, err := s.Backup(ctx)
+	testkit.ErrIs(t, "backup", err, boom)
+	testkit.ErrIs(t, "restore", s.Restore(ctx, nil), boom)
+}
+
+func TestRestoreFailsWhenTheTemporaryFileCannotBeWritten(t *testing.T) {
+	old := makeTemp
+	makeTemp = func(string, string) (string, error) { return "/nonexistent-directory-for-test", nil }
+	t.Cleanup(func() { makeTemp = old })
+	testkit.Fails(t, "write", newStore(t).Restore(ctx, []byte("x")))
+}
+
+func TestRowCountOfAnUnknownKind(t *testing.T) {
+	_, err := newStore(t).RowCount(ctx, "other")
+	testkit.ErrIs(t, "kind", err, ErrUnknownKind)
+}
+
+func TestRowCountOnAClosedStoreFails(t *testing.T) {
+	s := newStore(t)
+	testkit.NoError(t, s.Close())
+	for _, k := range []Kind{KindOvertime, KindAttendance} {
+		_, err := s.RowCount(ctx, k)
+		testkit.Fails(t, string(k), err)
+	}
+}

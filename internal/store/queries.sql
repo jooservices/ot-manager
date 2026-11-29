@@ -87,3 +87,9 @@ DELETE FROM attendance_rows;
 
 -- name: ListMonths :many
 SELECT month FROM ot_rows UNION SELECT month FROM attendance_rows ORDER BY month;
+
+-- name: CountOtRows :one
+SELECT COUNT(*) FROM ot_rows;
+
+-- name: CountAttendanceRows :one
+SELECT COUNT(*) FROM attendance_rows;

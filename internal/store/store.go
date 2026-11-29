@@ -73,8 +73,8 @@ func (s *Store) migrate(ctx context.Context, fsys fs.FS, dir string) error {
 	return nil
 }
 
-// tx runs fn in a transaction; it commits when fn returns nil and rolls back otherwise.
-func (s *Store) tx(ctx context.Context, fn func(*sqlcgen.Queries) error) (err error) {
+// inTx runs fn in a transaction; it commits when fn returns nil and rolls back otherwise.
+func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) (err error) {
 	t, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -84,10 +84,15 @@ func (s *Store) tx(ctx context.Context, fn func(*sqlcgen.Queries) error) (err er
 			err = errors.Join(err, t.Rollback())
 		}
 	}()
-	if err = fn(s.q.WithTx(t)); err != nil {
+	if err = fn(t); err != nil {
 		return err
 	}
 	return t.Commit()
+}
+
+// tx runs fn with the generated queries inside a transaction.
+func (s *Store) tx(ctx context.Context, fn func(*sqlcgen.Queries) error) error {
+	return s.inTx(ctx, func(t *sql.Tx) error { return fn(s.q.WithTx(t)) })
 }
 
 // translate maps driver errors to the package errors.

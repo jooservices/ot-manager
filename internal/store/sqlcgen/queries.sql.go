@@ -10,12 +10,34 @@ import (
 	"database/sql"
 )
 
+const countAttendanceRows = `-- name: CountAttendanceRows :one
+SELECT COUNT(*) FROM attendance_rows
+`
+
+func (q *Queries) CountAttendanceRows(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAttendanceRows)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countEmployeesInDepartment = `-- name: CountEmployeesInDepartment :one
 SELECT COUNT(*) FROM employees WHERE dept_id = ?
 `
 
 func (q *Queries) CountEmployeesInDepartment(ctx context.Context, deptID sql.NullInt64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countEmployeesInDepartment, deptID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countOtRows = `-- name: CountOtRows :one
+SELECT COUNT(*) FROM ot_rows
+`
+
+func (q *Queries) CountOtRows(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOtRows)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

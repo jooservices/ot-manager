@@ -129,3 +129,16 @@ func (s *Store) Months(ctx context.Context) ([]int, error) {
 	}
 	return out, err
 }
+
+// RowCount returns how many rows a kind has.
+func (s *Store) RowCount(ctx context.Context, k Kind) (int, error) {
+	switch k {
+	case KindOvertime:
+		n, err := s.q.CountOtRows(ctx)
+		return int(n), err
+	case KindAttendance:
+		n, err := s.q.CountAttendanceRows(ctx)
+		return int(n), err
+	}
+	return 0, ErrUnknownKind
+}

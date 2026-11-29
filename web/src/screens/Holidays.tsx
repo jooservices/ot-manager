@@ -7,11 +7,11 @@ import { Confirm, FormDialog } from "../components/Dialogs";
 import { Page } from "../components/Page";
 import { api } from "../lib/api";
 import { isoToVn, weekdayNames } from "../lib/format";
-import type { Column } from "../lib/tableLogic";
+import { type Column, actionsColumn } from "../lib/tableLogic";
 import { useApp } from "../state/AppState";
 import type { Holiday } from "../types";
 
-const weekdayOf = (iso: string): string => weekdayNames[new Date(`${iso}T00:00:00Z`).getUTCDay()] ?? "";
+const weekdayOf = (iso: string): string => weekdayNames[new Date(`${iso}T00:00:00Z`).getUTCDay()] as string;
 
 function HolidayForm({ onClose }: { onClose: () => void }) {
   const app = useApp();
@@ -47,7 +47,7 @@ export function Holidays() {
     { id: "weekday", label: "Thứ", value: (h) => weekdayOf(h.day) },
     { id: "name", label: "Tên ngày lễ", value: (h) => h.name },
     { id: "src", label: "Nguồn", value: (h) => h.src },
-    { id: "actions", label: "Thao tác", value: () => "", render: (h) => (<Tooltip title="Xóa"><IconButton size="small" color="error" aria-label={`Xóa ${h.name}`} onClick={() => setDeleting(h)}><DeleteIcon fontSize="small" /></IconButton></Tooltip>) },
+    actionsColumn<Holiday>((h) => (<Tooltip title="Xóa"><IconButton size="small" color="error" aria-label={`Xóa ${h.name}`} onClick={() => setDeleting(h)}><DeleteIcon fontSize="small" /></IconButton></Tooltip>)),
   ], []);
   const remove = async (h: Holiday) => {
     setDeleting(null);

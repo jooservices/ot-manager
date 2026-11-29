@@ -8,7 +8,7 @@ import ViewColumnIcon from "@mui/icons-material/ViewColumn";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import {
-  type Column, type Filter, type FilterValues, type SortDir, filterRows, nextSort, pageCount, pageRows, searchRows, sortRows,
+  type Column, type Filter, type FilterValues, type SortDir, filterActive, filterRows, nextSort, pageCount, pageRows, rangeEnd, searchRows, sortRows,
 } from "../lib/tableLogic";
 
 export const PAGE_SIZES = [10, 25, 50] as const;
@@ -53,7 +53,7 @@ export function DataTable<R>(props: DataTableProps<R>) {
   const current = Math.min(page, pages - 1);
   const visible = pageRows(sorted, current, size);
   const hasTotals = shown.some((c) => c.total);
-  const anyFilter = query !== "" || Object.values(values).some((v) => (typeof v === "string" ? v !== "" : v ? v.from !== "" || v.to !== "" : false));
+  const anyFilter = query !== "" || Object.values(values).some(filterActive);
 
   const setFilter = (id: string, value: FilterValues[string]) => {
     setValues((v) => ({ ...v, [id]: value }));
@@ -104,7 +104,7 @@ export function DataTable<R>(props: DataTableProps<R>) {
                 <TextField
                   key={end}
                   type="date"
-                  value={(typeof values[f.id] === "object" ? (values[f.id] as { from: string; to: string })[end] : "") ?? ""}
+                  value={rangeEnd(values[f.id], end)}
                   onChange={(e) => {
                     const current = typeof values[f.id] === "object" ? (values[f.id] as { from: string; to: string }) : { from: "", to: "" };
                     setFilter(f.id, { ...current, [end]: e.target.value });
@@ -144,7 +144,7 @@ export function DataTable<R>(props: DataTableProps<R>) {
           <TableHead>
             <TableRow>
               {shown.map((c, i) => (
-                <TableCell key={c.id} align={c.align} sx={{ whiteSpace: "nowrap", ...cellSx(i < pin, offsets[i] ?? 0, true) }} sortDirection={sort?.id === c.id ? sort.dir : false}>
+                <TableCell key={c.id} align={c.align} sx={{ whiteSpace: "nowrap", ...cellSx(i < pin, offsets[i] as number, true) }} sortDirection={sort?.id === c.id ? sort.dir : false}>
                   <Tooltip title={c.tip ?? ""}>
                     <TableSortLabel active={sort?.id === c.id} direction={sort?.id === c.id ? sort.dir : "asc"} onClick={() => setSort((s) => nextSort(s, c.id))}>
                       {c.label}
@@ -163,7 +163,7 @@ export function DataTable<R>(props: DataTableProps<R>) {
             {visible.map((row) => (
               <TableRow key={rowKey(row)} hover>
                 {shown.map((c, i) => (
-                  <TableCell key={c.id} align={c.align} sx={{ whiteSpace: "nowrap", ...cellSx(i < pin, offsets[i] ?? 0, false) }}>
+                  <TableCell key={c.id} align={c.align} sx={{ whiteSpace: "nowrap", ...cellSx(i < pin, offsets[i] as number, false) }}>
                     {c.render ? c.render(row) : String(c.value(row))}
                   </TableCell>
                 ))}

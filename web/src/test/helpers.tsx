@@ -56,3 +56,23 @@ export const renderScreen = (ui: ReactElement) =>
       </AppProvider>
     </ThemeProvider>,
   );
+
+/** Shows every column of a table and sorts by each one, so that every column's value is read. */
+export async function exerciseTable(name: string): Promise<void> {
+  const { screen, within, waitFor } = await import("@testing-library/react");
+  const { default: userEvent } = await import("@testing-library/user-event");
+  const table = () => screen.getByRole("table", { name });
+  await userEvent.click(within(table().parentElement?.parentElement as HTMLElement).getByRole("button", { name: "Chọn cột hiển thị" }));
+  for (const item of await screen.findAllByRole("menuitem")) {
+    if (!item.querySelector("input")?.checked && item.getAttribute("aria-disabled") !== "true") await userEvent.click(item);
+  }
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("menuitem")).toBeNull());
+  for (const header of within(table()).getAllByRole("columnheader")) {
+    const button = within(header).queryByRole("button");
+    if (button) await userEvent.click(button);
+  }
+  const search = screen.getByLabelText(`Tìm trong ${name}`);
+  await userEvent.type(search, "a");
+  await userEvent.clear(search);
+}

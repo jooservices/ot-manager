@@ -107,6 +107,38 @@ describe("AppProvider", () => {
     expect(outcome).toBe("chuỗi");
   });
 
+  it("ignores answers that arrive after the screen is gone", async () => {
+    let release: (r: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { release = resolve; })));
+    const first = renderHook(() => useApp(), { wrapper });
+    first.unmount();
+    release(new Response(JSON.stringify(boot), { status: 200 }));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("offline"))));
+    const second = renderHook(() => useApp(), { wrapper });
+    second.unmount();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(first.result.current.boot).toBeNull();
+  });
+
+  it("ignores a calculation that arrives after the month changed screen", async () => {
+    let release: (r: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn((url: string) => (url.startsWith("/api/bootstrap")
+      ? Promise.resolve(new Response(JSON.stringify(boot), { status: 200 }))
+      : new Promise<Response>((resolve) => { release = resolve; }))));
+    const view = renderHook(() => useApp(), { wrapper });
+    await waitFor(() => expect(view.result.current.boot).not.toBeNull());
+    view.unmount();
+    release(new Response(JSON.stringify(report(202608)), { status: 200 }));
+    vi.stubGlobal("fetch", vi.fn((url: string) => (url.startsWith("/api/bootstrap")
+      ? Promise.resolve(new Response(JSON.stringify(boot), { status: 200 }))
+      : Promise.reject(new TypeError("offline")))));
+    const again = renderHook(() => useApp(), { wrapper });
+    await waitFor(() => expect(again.result.current.boot).not.toBeNull());
+    again.unmount();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(view.result.current.report).toBeNull();
+  });
+
   it("shows and clears a toast", async () => {
     respond({ "/api/bootstrap": () => boot, "/api/calculation": () => report(202608) });
     const { result } = renderHook(() => useApp(), { wrapper });

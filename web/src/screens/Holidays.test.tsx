@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Holidays } from "./Holidays";
-import { renderScreen, stubApi } from "../test/helpers";
+import { exerciseTable, renderScreen, stubApi } from "../test/helpers";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -17,6 +17,12 @@ describe("Holidays", () => {
     await open();
     expect(screen.getByText("02/09/2026")).toBeVisible();
     expect(screen.getByRole("cell", { name: "Thứ tư" })).toBeVisible();
+  });
+
+  it("can be sorted by every column", async () => {
+    stubApi();
+    await open();
+    await exerciseTable("Ngày lễ");
   });
 
   it("adds one day", async () => {

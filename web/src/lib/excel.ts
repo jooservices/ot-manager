@@ -3,7 +3,7 @@ import { EXCEL_EXTENSIONS, MAX_FILE_BYTES } from "./columns";
 
 /** What is wrong with a chosen file before it is even read; an empty list means it can be read. */
 export function fileProblems(name: string, size: number): string[] {
-  const ext = (name.split(".").pop() ?? "").toLowerCase();
+  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
   const problems: string[] = [];
   if (!EXCEL_EXTENSIONS.includes(ext)) problems.push("Chỉ nhận file Excel: .xls, .xlsx, .xlsm hoặc .xlsb.");
   if (size > MAX_FILE_BYTES) problems.push("File lớn hơn 20 MB.");

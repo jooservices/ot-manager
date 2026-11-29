@@ -8,15 +8,14 @@ import { Confirm, FormDialog } from "../components/Dialogs";
 import { Page } from "../components/Page";
 import { api } from "../lib/api";
 import { moneyText } from "../lib/format";
-import type { Column, Filter } from "../lib/tableLogic";
+import { type Column, type Filter, actionsColumn } from "../lib/tableLogic";
 import { useApp } from "../state/AppState";
-import type { Employee } from "../types";
+import type { DepartmentView, Employee } from "../types";
 
 const asNumber = (text: string): number => (text.trim() === "" ? 0 : Number(text.replace(/[.,\s]/g, "")));
 
-function EmployeeForm({ employee, onClose }: { employee: Employee | null; onClose: () => void }) {
+function EmployeeForm({ employee, departments, onClose }: { employee: Employee | null; departments: DepartmentView[]; onClose: () => void }) {
   const app = useApp();
-  const departments = app.boot?.departments ?? [];
   const [name, setName] = useState(employee?.name ?? "");
   const [deptId, setDeptId] = useState(employee?.deptId ?? 0);
   const [salary, setSalary] = useState(employee ? String(employee.salary) : "");
@@ -63,13 +62,10 @@ export function People({ initial }: { initial: Record<string, string> }) {
     { id: "salary", label: "Lương tháng (đ)", align: "right", value: (e) => e.salary, render: (e) => moneyText(e.salary) },
     { id: "hourly", label: "Lương giờ (đ)", align: "right", value: (e) => e.hourly, render: (e) => (e.hourly ? moneyText(e.hourly) : "tính từ lương tháng") },
     { id: "old", label: "Mã cũ", value: (e) => e.oldCodes.join(", "), hidden: true },
-    {
-      id: "actions", label: "Thao tác", value: () => "",
-      render: (e) => (<>
+    actionsColumn<Employee>((e) => (<>
         <Tooltip title="Sửa"><IconButton size="small" aria-label={`Sửa ${e.name}`} onClick={() => setEditing(e)}><EditIcon fontSize="small" /></IconButton></Tooltip>
         <Tooltip title="Xóa"><IconButton size="small" color="error" aria-label={`Xóa ${e.name}`} onClick={() => setDeleting(e)}><DeleteIcon fontSize="small" /></IconButton></Tooltip>
-      </>),
-    },
+      </>)),
   ], [departments]);
   const filters = useMemo<Filter<Employee>[]>(() => [
     { id: "dept", label: "Phòng", kind: "select", options: () => departments.map((d) => [String(d.id), d.name]), test: (e, v) => String(e.deptId) === v },
@@ -84,7 +80,7 @@ export function People({ initial }: { initial: Record<string, string> }) {
   return (
     <Page title="Nhân sự" sub="Danh sách nhân sự dùng để khớp tên trong file đăng ký OT và mã trong file chấm công." actions={<Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing("new")}>Thêm nhân sự</Button>}>
       <DataTable key={JSON.stringify(initial)} label="Nhân sự" rows={rows} columns={columns} filters={filters} initialFilters={{ dept: initial.dept, salary: initial.salary }} rowKey={(e) => String(e.id)} pin={3} pinWidths={[56, 96]} searchText={(e) => `${e.code} ${e.name} ${nameOf(e.deptId)} ${e.oldCodes.join(" ")}`} empty="Chưa có nhân sự." />
-      {editing && <EmployeeForm employee={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && <EmployeeForm employee={editing === "new" ? null : editing} departments={departments} onClose={() => setEditing(null)} />}
       {deleting && <Confirm title="Xóa nhân sự" confirm="Xóa" danger onClose={() => setDeleting(null)} onConfirm={() => void remove(deleting)}>Xóa “{deleting.name}”? Các đăng ký OT mang tên này sẽ không còn khớp nhân sự.</Confirm>}
     </Page>
   );

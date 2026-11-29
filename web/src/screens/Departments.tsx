@@ -7,7 +7,7 @@ import { DataTable } from "../components/DataTable";
 import { Confirm, FormDialog } from "../components/Dialogs";
 import { Page } from "../components/Page";
 import { api } from "../lib/api";
-import type { Column } from "../lib/tableLogic";
+import { type Column, actionsColumn } from "../lib/tableLogic";
 import { useApp } from "../state/AppState";
 import type { DepartmentView } from "../types";
 
@@ -55,13 +55,10 @@ export function Departments() {
     { id: "people", label: "Số người", align: "right", value: (d) => d.people },
     { id: "sat", label: "Nghỉ thứ bảy", value: (d) => (d.satOff ? "Có" : "Không") },
     { id: "sun", label: "Nghỉ chủ nhật", value: (d) => (d.sunOff ? "Có" : "Không") },
-    {
-      id: "actions", label: "Thao tác", value: () => "",
-      render: (d) => (<>
+    actionsColumn<DepartmentView>((d) => (<>
         <Tooltip title="Sửa"><IconButton size="small" aria-label={`Sửa ${d.name}`} onClick={() => setEditing(d)}><EditIcon fontSize="small" /></IconButton></Tooltip>
         <Tooltip title="Xóa"><IconButton size="small" color="error" aria-label={`Xóa ${d.name}`} onClick={() => setDeleting(d)}><DeleteIcon fontSize="small" /></IconButton></Tooltip>
-      </>),
-    },
+      </>)),
   ], []);
   const remove = async (d: DepartmentView) => {
     setDeleting(null);

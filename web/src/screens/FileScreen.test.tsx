@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as excel from "../lib/excel";
 import { FileScreen, fileColumns } from "./FileScreen";
 import { BCC_COLUMNS, OT_COLUMNS, boot } from "../test/fixtures";
-import { renderScreen, stubApi } from "../test/helpers";
+import { exerciseTable, renderScreen, stubApi } from "../test/helpers";
 import type { Employee, Row } from "../types";
 
 vi.mock("../lib/excel", async (original) => ({ ...(await original<typeof import("../lib/excel")>()), readSheet: vi.fn() }));
@@ -26,7 +26,8 @@ const bccRow = (code: string, name: string): Row => {
 beforeEach(() => vi.mocked(excel.readSheet).mockResolvedValue([["a"]]));
 afterEach(() => vi.unstubAllGlobals());
 
-const rowsRoutes = (kind: "ot" | "bcc") => ({ [`GET /api/data/${kind}`]: { body: { rows: kind === "ot" ? [otRow(1, "Đặng Thu Hoa"), otRow(2, "Người Lạ", "Chờ duyệt"), otRow(3, "Người Khác", "Từ chối")] : [bccRow("BTR001", "ĐẶNG THU HOA")] } } });
+const withNull = (row: Row): Row => row.map((c, i) => (i === 8 ? null : c));
+const rowsRoutes = (kind: "ot" | "bcc") => ({ [`GET /api/data/${kind}`]: { body: { rows: kind === "ot" ? [withNull(otRow(1, "Đặng Thu Hoa")), otRow(2, "Người Lạ", "Chờ duyệt"), otRow(3, "Người Khác", "Từ chối")] : [bccRow("BTR001", "ĐẶNG THU HOA")] } } });
 const chooser = () => screen.getByLabelText("Chọn file Excel");
 const pick = (name: string, size = 10) => userEvent.upload(chooser(), new File([new Uint8Array(size)], name));
 
@@ -71,6 +72,26 @@ describe("FileScreen with a file loaded", () => {
     expect(screen.getByText(/2 dòng · 14 cột · Tháng 8\/2026: 3 dòng/)).toBeVisible();
   });
 
+  it("can be sorted by every column of either file", async () => {
+    stubApi(rowsRoutes("ot"));
+    const { unmount } = renderScreen(<FileScreen kind="ot" />);
+    await screen.findByRole("cell", { name: "BTR001" });
+    await exerciseTable("Duyệt OT");
+    unmount();
+    stubApi(rowsRoutes("bcc"));
+    renderScreen(<FileScreen kind="bcc" />);
+    await screen.findByRole("cell", { name: "ĐẶNG THU HOA" });
+    await exerciseTable("Chấm công");
+  }, 60_000);
+
+  it("searches across every cell, including empty ones", async () => {
+    stubApi(rowsRoutes("ot"));
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByRole("cell", { name: "BTR001" });
+    await userEvent.type(screen.getByLabelText("Tìm trong Duyệt OT"), "Người Khác");
+    expect(screen.getByText("1–1 / 1")).toBeVisible();
+  });
+
   it("filters the rows", async () => {
     stubApi(rowsRoutes("ot"));
     renderScreen(<FileScreen kind="ot" />);
@@ -99,6 +120,43 @@ describe("FileScreen with a file loaded", () => {
     stubApi({ "GET /api/bootstrap": { body: boot({ months: [] }) } });
     renderScreen(<FileScreen kind="ot" />);
     expect(await screen.findByText("chưa có dữ liệu")).toBeVisible();
+  });
+
+  it("keeps the file when the confirmation is cancelled", async () => {
+    const api = stubApi(rowsRoutes("ot"));
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByRole("cell", { name: "BTR001" });
+    await userEvent.click(screen.getByRole("button", { name: "Xóa file" }));
+    await userEvent.click(screen.getByRole("button", { name: "Hủy" }));
+    expect(api.calls.some((c) => c.startsWith("DELETE"))).toBe(false);
+  });
+
+  it("copes with rows that are short or have no date", async () => {
+    stubApi({ "GET /api/data/ot": { body: { rows: [[1], [2, "Ai Đó", "Đã duyệt", "KHO", "", null]] } } });
+    renderScreen(<FileScreen kind="ot" />);
+    expect(await screen.findAllByRole("cell", { name: "chưa có" })).toHaveLength(2);
+    await userEvent.click(screen.getByRole("combobox", { name: "Trạng thái" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Đã duyệt" }));
+    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    await userEvent.type(screen.getByLabelText("Ngày đăng ký từ"), "2026-08-01");
+    expect(screen.getByText("0 / 0")).toBeVisible();
+  });
+
+  it("filters by a range of dates", async () => {
+    stubApi(rowsRoutes("ot"));
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByRole("cell", { name: "BTR001" });
+    await userEvent.type(screen.getByLabelText("Ngày đăng ký từ"), "2026-09-01");
+    expect(screen.getByText("0 / 0")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    await userEvent.type(screen.getByLabelText("Ngày đăng ký đến"), "2026-08-01");
+    expect(screen.getByText("1–3 / 3")).toBeVisible();
+  });
+
+  it("copes with attendance rows that are short", async () => {
+    stubApi({ "GET /api/data/bcc": { body: { rows: [[], [null]] } } });
+    renderScreen(<FileScreen kind="bcc" />);
+    expect(await screen.findByText("1–2 / 2")).toBeVisible();
   });
 
   it("clears the file", async () => {

@@ -58,7 +58,8 @@ Requires Go 1.27.4 and Node 26 LTS.
 make ci       # Go: vet, build, lint, no suppressions, 100% statement and branch coverage
 make binary   # builds the interface (web/) and the application for this machine: ./ot-manager
 cd web && npm run dev   # interface with hot reload; run the application next to it on port 47831
-cd web && npm test      # interface tests
+cd web && npm run cover # interface tests with 100% coverage
+cd web && npm run e2e   # browser tests on the built binary (run make binary first)
 ```
 
 `internal/` holds the Go packages: `overtime` (the calculation, no dependencies), `store` (SQLite), `fileimport` and `importer` (Excel files), `calculation` (the report), `directory` and `rules` (people, departments, holidays, rules), `export` (Excel output), `httpapi` and `launcher` (the local server). The interface in `web/` is built into `internal/web/dist` and embedded in the binary.

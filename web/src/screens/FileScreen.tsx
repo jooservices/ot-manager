@@ -8,7 +8,7 @@ import { Page } from "../components/Page";
 import { GROUP_COLUMN, attendanceVisible, columnTypes } from "../lib/columns";
 import { api } from "../lib/api";
 import { fileProblems, readSheet } from "../lib/excel";
-import { cellText, fold, monthLabel, serialIso } from "../lib/format";
+import { type CellType, cellText, fold, monthLabel, serialIso } from "../lib/format";
 import type { Column, Filter } from "../lib/tableLogic";
 import { distinct } from "../lib/tableLogic";
 import { useApp } from "../state/AppState";
@@ -38,13 +38,13 @@ export function fileColumns(kind: FileKind, header: string[], people: Map<string
     align: types[k] === "num" ? "right" : "left",
     value: (r) => r.cells[k] ?? "",
     render: (r) => {
-      const text = cellText(types[k] ?? "text", r.cells[k] ?? "");
+      const text = cellText(types[k] as CellType, r.cells[k] ?? "");
       return label === "Trạng thái" ? statusChip(text) : text;
     },
     hidden: kind === "bcc" && label !== GROUP_COLUMN && !attendanceVisible.includes(label),
   }));
   const index: Column<FileRow> = { id: "#", label: "#", value: (r) => r.i + 1 };
-  const codeOf = (r: FileRow) => (kind === "ot" ? (people.get(fold(String(r.cells[1] ?? "")))?.code ?? "") : String(r.cells[0] ?? ""));
+  const codeOf = (r: FileRow) => people.get(fold(String(r.cells[1] ?? "")))?.code ?? "";
   const code: Column<FileRow> = { id: "code", label: "Mã NV", value: codeOf, render: (r) => codeOf(r) || "chưa có" };
   const rest = kind === "ot" ? base.slice(1) : base.slice(2);
   return kind === "ot" ? [index, code, ...rest] : [index, ...base.slice(0, 2), ...rest];

@@ -91,3 +91,12 @@ export function nextSort(current: { id: string; dir: SortDir } | null, id: strin
   if (!current || current.id !== id) return { id, dir: "asc" };
   return current.dir === "asc" ? { id, dir: "desc" } : null;
 }
+
+/** True when a filter value narrows the rows. */
+export const filterActive = (value: FilterValues[string]): boolean => (typeof value === "string" ? value !== "" : value !== undefined && (value.from !== "" || value.to !== ""));
+
+/** One end of a date-range filter value, "" when none is set. */
+export const rangeEnd = (value: FilterValues[string], end: keyof DateRange): string => (typeof value === "object" ? value[end] : "");
+
+/** The "actions" column: icons for edit and delete; it has no value to sort or search by. */
+export const actionsColumn = <R,>(render: (row: R) => ReactNode): Column<R> => ({ id: "actions", label: "Thao tác", value: () => "", render });

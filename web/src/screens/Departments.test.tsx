@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Departments } from "./Departments";
-import { renderScreen, stubApi } from "../test/helpers";
+import { exerciseTable, renderScreen, stubApi } from "../test/helpers";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -17,6 +17,12 @@ describe("Departments", () => {
     await open();
     expect(screen.getByRole("cell", { name: "BTR" })).toBeVisible();
     expect(screen.getAllByText("Có").length).toBeGreaterThan(0);
+  });
+
+  it("can be sorted by every column", async () => {
+    stubApi();
+    await open();
+    await exerciseTable("Phòng ban");
   });
 
   it("adds a department, suggesting its code from the name", async () => {

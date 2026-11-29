@@ -8,7 +8,7 @@ import { Page } from "../components/Page";
 import { api } from "../lib/api";
 import { hoursText, isoToVn, moneyText, monthLabel, weekdayNames } from "../lib/format";
 import { go } from "../lib/route";
-import type { Column, Filter, FilterValues } from "../lib/tableLogic";
+import { type Column, type Filter, type FilterValues, actionsColumn } from "../lib/tableLogic";
 import { distinct } from "../lib/tableLogic";
 import { useApp } from "../state/AppState";
 import type { DetailRow, SummaryRow, UnregisteredRow } from "../types";
@@ -63,7 +63,7 @@ function detailColumns(open: (row: DetailRow) => void): Column<DetailRow>[] {
     { id: "#", label: "#", value: (r) => r.index + 1 },
     { id: "code", label: "Mã NV", value: (r) => r.code || "~", render: (r) => r.code || "—" },
     { id: "name", label: "Họ và Tên", value: (r) => r.name },
-    { id: "dept", label: "Phòng", value: (r) => r.deptName, render: (r) => r.deptName || "—", hidden: true },
+    { id: "dept", label: "Phòng", value: (r) => r.deptName, hidden: true },
     { id: "day", label: "Ngày", value: (r) => r.day, render: (r) => `${isoToVn(r.day)} · ${weekdayNames[r.weekday]}` },
     { id: "window", label: "Giờ duyệt", value: (r) => r.start, render: (r) => `${r.start}–${r.end}` },
     { id: "present", label: "Có mặt", value: (r) => r.presentFrom, render: (r) => (r.presentFrom ? `${r.presentFrom}–${r.presentTo}` : "—") },
@@ -76,7 +76,7 @@ function detailColumns(open: (row: DetailRow) => void): Column<DetailRow>[] {
     { id: "money", label: "Tiền OT (đ)", align: "right", value: (r) => r.money, render: (r) => moneyCell(r.money), total: (rows) => moneyText(sum(rows, (r) => r.money)) },
     { id: "taxMoney", label: "Tiền OT chịu thuế (đ)", align: "right", value: (r) => r.taxMoney, render: (r) => moneyCell(r.taxMoney), total: (rows) => moneyText(sum(rows, (r) => r.taxMoney)) },
     { id: "note", label: "Ghi chú", value: (r) => r.note, render: (r) => (<>{r.note}{r.late && " · Đăng ký nộp sau"}</>) },
-    { id: "view", label: "Chi tiết", value: () => "", render: (r) => (<Tooltip title="Xem cách tính"><IconButton size="small" aria-label="Xem cách tính" onClick={() => open(r)}><VisibilityIcon fontSize="small" /></IconButton></Tooltip>) },
+    { ...actionsColumn<DetailRow>((r) => (<Tooltip title="Xem cách tính"><IconButton size="small" aria-label="Xem cách tính" onClick={() => open(r)}><VisibilityIcon fontSize="small" /></IconButton></Tooltip>)), id: "view", label: "Chi tiết" },
   ];
 }
 
@@ -115,8 +115,8 @@ function RegistrationDialog({ row, onClose }: { row: DetailRow; onClose: () => v
       {row.segments.length > 0 ? (
         <DataTable label="Chi tiết theo khung giờ" rows={row.segments} rowKey={(s) => `${s.day}${s.band}`} searchText={(s) => s.day} columns={[
           { id: "day", label: "Ngày", value: (s) => s.day, render: (s) => isoToVn(s.day) },
-          { id: "band", label: "Khung giờ", value: (s) => s.band, render: (s) => BAND_NAME[s.band] ?? "" },
-          { id: "type", label: "Loại ngày", value: (s) => s.type, render: (s) => TYPE_NAME[s.type] ?? s.type },
+          { id: "band", label: "Khung giờ", value: (s) => s.band, render: (s) => BAND_NAME[s.band] as string },
+          { id: "type", label: "Loại ngày", value: (s) => s.type, render: (s) => TYPE_NAME[s.type] as string },
           { id: "min", label: "Giờ", align: "right", value: (s) => s.minutes, render: (s) => hoursText(s.minutes) },
           { id: "coef", label: "Hệ số", align: "right", value: (s) => s.coef, render: (s) => s.coef.toLocaleString("vi-VN") },
           { id: "dx", label: "Vượt ngày", align: "right", value: (s) => s.dayExcess, render: (s) => hoursText(s.dayExcess) },

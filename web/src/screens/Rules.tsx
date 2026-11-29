@@ -79,7 +79,7 @@ export function Rules({ onDirty }: { onDirty: (dirty: boolean) => void }) {
           <Box key={k.key} sx={{ mb: 4 }}>
             <Typography variant="h3" sx={{ mb: 2 }}>{k.label}</Typography>
             <Stack direction="row" sx={{ gap: 4, flexWrap: "wrap" }}>
-              {COEF_LABELS.map((label, i) => (<NumberField key={label} label={label} value={draft.coefficients[k.key][i] ?? 0} onChange={(n) => setCoef(k.key, i, n)} />))}
+              {COEF_LABELS.map((label, i) => (<NumberField key={label} label={label} value={draft.coefficients[k.key][i] as number} onChange={(n) => setCoef(k.key, i, n)} />))}
             </Stack>
           </Box>
         ))}

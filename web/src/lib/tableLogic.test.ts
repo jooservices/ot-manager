@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  type Column, type DateFilter, type SelectFilter, distinct, filterRows, nextSort, pageCount, pageRows, searchRows, sortRows,
+  type Column, type DateFilter, type SelectFilter, actionsColumn, distinct, filterActive, filterRows, nextSort, pageCount, pageRows, rangeEnd, searchRows, sortRows,
 } from "./tableLogic";
 
 interface P {
@@ -94,5 +94,29 @@ describe("nextSort", () => {
     expect(d).toEqual({ id: "n", dir: "desc" });
     expect(nextSort(d, "n")).toBeNull();
     expect(nextSort(d, "other")).toEqual({ id: "other", dir: "asc" });
+  });
+});
+
+describe("filter values", () => {
+  it("knows which values narrow the rows", () => {
+    expect(filterActive(undefined)).toBe(false);
+    expect(filterActive("")).toBe(false);
+    expect(filterActive("Kho")).toBe(true);
+    expect(filterActive({ from: "", to: "" })).toBe(false);
+    expect(filterActive({ from: "2026-07-01", to: "" })).toBe(true);
+    expect(filterActive({ from: "", to: "2026-07-01" })).toBe(true);
+  });
+  it("reads one end of a range", () => {
+    expect(rangeEnd({ from: "a", to: "b" }, "to")).toBe("b");
+    expect(rangeEnd(undefined, "from")).toBe("");
+    expect(rangeEnd("text", "from")).toBe("");
+  });
+});
+
+describe("actionsColumn", () => {
+  it("has no value to sort by and draws what it is given", () => {
+    const column = actionsColumn<P>((r) => r.name);
+    expect(column.value(rows[0] as P)).toBe("");
+    expect(column.render?.(rows[0] as P)).toBe("Đặng Thu Hoa");
   });
 });

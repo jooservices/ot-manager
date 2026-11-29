@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { People } from "./People";
-import { renderScreen, stubApi } from "../test/helpers";
+import { exerciseTable, renderScreen, stubApi } from "../test/helpers";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -22,6 +22,12 @@ describe("People", () => {
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
 
+  it("can be sorted by every column", async () => {
+    stubApi();
+    await open();
+    await exerciseTable("Nhân sự");
+  });
+
   it("starts filtered when another screen sent the user here", async () => {
     stubApi();
     await open({ salary: "none" }, "Chưa Phòng");
@@ -38,6 +44,15 @@ describe("People", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Phòng" }));
     await userEvent.click(await screen.findByRole("option", { name: "Phòng Kho" }));
     expect(screen.getByText("0 / 0")).toBeVisible();
+  });
+
+  it("can show the former codes", async () => {
+    stubApi();
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Chọn cột hiển thị" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Mã cũ" }));
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByRole("cell", { name: "OLD002" })).toBeVisible();
   });
 
   it("adds a person", async () => {
@@ -62,6 +77,13 @@ describe("People", () => {
     await userEvent.click(screen.getByRole("button", { name: "Thêm nhân sự" }));
     await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
     expect(await screen.findByText("Nhập họ và tên.")).toBeVisible();
+  });
+
+  it("edits a person who has an hourly rate", async () => {
+    stubApi({ "PUT /api/employees/2": { body: { id: 2 } } });
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Sửa Trần Minh Duy" }));
+    expect(screen.getByLabelText(/Lương giờ/)).toHaveValue("80000");
   });
 
   it("edits a person and warns when the department changes", async () => {

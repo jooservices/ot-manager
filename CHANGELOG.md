@@ -2,9 +2,9 @@
 
 All notable changes to OT Manager are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - 2026-11-30
+## [0.2.0] - 2026-11-30
 
-First release.
+The first version with updates from GitHub: a 0.1.0 installation can update itself to this one without losing its data.
 
 ### Added
 - Import of approved overtime registrations and attendance exports (`.xls`, `.xlsx`, `.xlsm`, `.xlsb`), validated in the browser and again by the server; imports are cumulative, fingerprinted by file hash (the same file is not imported twice), grouped in batches that can be undone or deleted, and conflicts between files are marked for the user to resolve.
@@ -22,4 +22,9 @@ First release.
 - The header checkbox of every table lines up with the checkboxes of its rows.
 - The reset confirmation shows a refresh icon instead of a bin.
 
+## [0.1.0] - 2026-11-29
+
+First release: the interface, the calculation and the packages for Windows, macOS and Linux.
+
+[0.2.0]: https://github.com/jooservices/ot-manager/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/jooservices/ot-manager/releases/tag/v0.1.0

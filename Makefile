@@ -1,7 +1,8 @@
 GO ?= go
 GOBIN := $(shell $(GO) env GOPATH)/bin
-# Hand-written packages only: the sqlc output in internal/store/sqlcgen is generated and never edited.
-PKGS := $(shell $(GO) list ./... | grep -v /sqlcgen)
+# Hand-written packages only: the sqlc output in internal/store/sqlcgen is generated and never edited,
+# and cmd/ot-manager only connects internal/launcher to the operating system.
+PKGS := $(shell $(GO) list ./... | grep -v -e /sqlcgen -e /cmd/)
 
 .PHONY: build test vet lint generate cover branch no-suppress ci
 

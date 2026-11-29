@@ -127,10 +127,10 @@ describe("FileScreen with a file loaded", () => {
 });
 
 describe("FileScreen without a file", () => {
-  const empty = (kind: "ot" | "bcc") => ({ "GET /api/bootstrap": { body: boot({ files: { ot: { loaded: false, name: "", rows: 0 }, bcc: { loaded: false, name: "", rows: 0 } }, months: [] }) }, kind });
+  const empty = () => ({ "GET /api/bootstrap": { body: boot({ files: { ot: { loaded: false, name: "", rows: 0 }, bcc: { loaded: false, name: "", rows: 0 } }, months: [] }) } });
 
   it("offers to choose a file or use the sample data", async () => {
-    const api = stubApi({ ...empty("ot"), "POST /api/sample": {} });
+    const api = stubApi({ ...empty(), "POST /api/sample": {} });
     renderScreen(<FileScreen kind="ot" />);
     await userEvent.click(await screen.findByRole("button", { name: "Dùng dữ liệu mẫu" }));
     await waitFor(() => expect(api.calls).toContain("POST /api/sample"));
@@ -138,21 +138,21 @@ describe("FileScreen without a file", () => {
   });
 
   it("says when the sample data cannot be loaded", async () => {
-    stubApi({ ...empty("ot"), "POST /api/sample": { status: 500, body: { error: "Không nạp được" } } });
+    stubApi({ ...empty(), "POST /api/sample": { status: 500, body: { error: "Không nạp được" } } });
     renderScreen(<FileScreen kind="ot" />);
     await userEvent.click(await screen.findByRole("button", { name: "Dùng dữ liệu mẫu" }));
     expect(await screen.findByText("Không nạp được")).toBeVisible();
   });
 
   it("opens the picker from the button", async () => {
-    stubApi(empty("bcc"));
+    stubApi(empty());
     renderScreen(<FileScreen kind="bcc" />);
     await userEvent.click(await screen.findByRole("button", { name: "Chọn file" }));
     expect(screen.getByRole("heading", { name: "Chấm công" })).toBeVisible();
   });
 
   it("refuses a file that is not Excel before reading it", async () => {
-    stubApi(empty("ot"));
+    stubApi(empty());
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("Chọn file Excel");
     fireEvent.change(chooser(), { target: { files: [new File(["a,b"], "notes.csv")] } });
@@ -163,7 +163,7 @@ describe("FileScreen without a file", () => {
   });
 
   it("does nothing when no file was chosen", async () => {
-    const api = stubApi(empty("ot"));
+    const api = stubApi(empty());
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("Chọn file Excel");
     fireEvent.change(chooser(), { target: { files: [] } });
@@ -171,7 +171,7 @@ describe("FileScreen without a file", () => {
   });
 
   it("shows the errors the server found and imports nothing", async () => {
-    stubApi({ ...empty("ot"), "POST /api/files/ot": { body: { stored: false, errors: ["File có 3 cột, cần đúng 14 cột."], warnings: [], count: 0, groups: [] } } });
+    stubApi({ ...empty(), "POST /api/files/ot": { body: { stored: false, errors: ["File có 3 cột, cần đúng 14 cột."], warnings: [], count: 0, groups: [] } } });
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("Chọn file Excel");
     await pick("sai.xls");
@@ -180,7 +180,7 @@ describe("FileScreen without a file", () => {
   });
 
   it("shows the message when the server refuses the upload", async () => {
-    stubApi({ ...empty("ot"), "POST /api/files/ot": { status: 500, body: { error: "Hỏng" } } });
+    stubApi({ ...empty(), "POST /api/files/ot": { status: 500, body: { error: "Hỏng" } } });
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("Chọn file Excel");
     await pick("sai.xls");
@@ -188,7 +188,7 @@ describe("FileScreen without a file", () => {
   });
 
   it("shows why a file could not be read", async () => {
-    stubApi(empty("ot"));
+    stubApi(empty());
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("Chọn file Excel");
     const unreadable = new File(["x"], "hong.xls");
@@ -198,7 +198,7 @@ describe("FileScreen without a file", () => {
   });
 
   it("explains an answer that has no result", async () => {
-    stubApi({ ...empty("ot"), "POST /api/files/ot": {} });
+    stubApi({ ...empty(), "POST /api/files/ot": {} });
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("Chọn file Excel");
     await pick("la.xls");

@@ -175,7 +175,7 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
     <Page
       title="Tính OT"
       sub="Tiền OT và tiền OT chịu thuế của từng nhân sự, tính từ file đăng ký OT, file chấm công và các thiết lập."
-      actions={month ? <Button variant="outlined" startIcon={<DownloadIcon />} component="a" href={api.exportUrl(month)}>Xuất Excel</Button> : undefined}
+      actions={report && report.month !== 0 ? <Button variant="outlined" startIcon={<DownloadIcon />} component="a" href={api.exportUrl(report.month)}>Xuất Excel</Button> : undefined}
     >
       {report && report.month !== 0 && (
         <>

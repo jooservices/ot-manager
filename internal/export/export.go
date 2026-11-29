@@ -75,7 +75,9 @@ func detailRows(r calculation.Report) [][]any {
 }
 
 // number writes a coefficient the Vietnamese way, with a decimal comma.
-func number(f float64) string { return strings.Replace(strconv.FormatFloat(f, 'f', -1, 64), ".", ",", 1) }
+func number(f float64) string {
+	return strings.Replace(strconv.FormatFloat(f, 'f', -1, 64), ".", ",", 1)
+}
 
 func coefficients(c [4]float64) string {
 	return number(c[0]) + " | " + number(c[1]) + " | " + number(c[2]) + " | " + number(c[3])

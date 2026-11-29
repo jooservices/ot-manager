@@ -1,0 +1,170 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/jooservices/ot-manager/internal/calculation"
+	"github.com/jooservices/ot-manager/internal/directory"
+	"github.com/jooservices/ot-manager/internal/importer"
+	"github.com/jooservices/ot-manager/internal/rules"
+	"github.com/jooservices/ot-manager/internal/sample"
+	"github.com/jooservices/ot-manager/internal/store"
+	"github.com/jooservices/ot-manager/internal/testkit"
+)
+
+var ctx = context.Background()
+
+var errBoom = errors.New("boom")
+
+// faulty is a store whose named reads fail from the n-th call on (fail[name] = n, 1 = always).
+type faulty struct {
+	*store.Store
+	fail  map[string]int
+	calls map[string]int
+}
+
+func (f faulty) err(name string) error {
+	f.calls[name]++
+	if n := f.fail[name]; n > 0 && f.calls[name] >= n {
+		return errBoom
+	}
+	return nil
+}
+
+func (f faulty) Departments(c context.Context) ([]store.Department, error) {
+	if err := f.err("departments"); err != nil {
+		return nil, err
+	}
+	return f.Store.Departments(c)
+}
+
+func (f faulty) Employees(c context.Context) ([]store.Employee, error) {
+	if err := f.err("employees"); err != nil {
+		return nil, err
+	}
+	return f.Store.Employees(c)
+}
+
+func (f faulty) Holidays(c context.Context) ([]store.Holiday, error) {
+	if err := f.err("holidays"); err != nil {
+		return nil, err
+	}
+	return f.Store.Holidays(c)
+}
+
+func (f faulty) Setting(c context.Context, key string) (string, bool, error) {
+	if err := f.err("settings"); err != nil {
+		return "", false, err
+	}
+	return f.Store.Setting(c, key)
+}
+
+func (f faulty) Months(c context.Context) ([]int, error) {
+	if err := f.err("months"); err != nil {
+		return nil, err
+	}
+	return f.Store.Months(c)
+}
+
+func (f faulty) FileInfo(c context.Context, k store.Kind) (store.File, error) {
+	if err := f.err("fileinfo"); err != nil {
+		return store.File{}, err
+	}
+	return f.Store.FileInfo(c, k)
+}
+
+func (f faulty) RowCount(c context.Context, k store.Kind) (int, error) {
+	if err := f.err("rowcount"); err != nil {
+		return 0, err
+	}
+	return f.Store.RowCount(c, k)
+}
+
+func (f faulty) Rows(c context.Context, k store.Kind, m int) ([]store.Row, error) {
+	if err := f.err("rows"); err != nil {
+		return nil, err
+	}
+	return f.Store.Rows(c, k, m)
+}
+
+// env is an application over an in-memory store.
+type env struct {
+	t        *testing.T
+	st       *store.Store
+	f        faulty
+	h        http.Handler
+	stopped  atomic.Bool
+	logs     []string
+	loadFail bool
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	st := testkit.Must(store.Open(ctx, ":memory:")).At(t)
+	t.Cleanup(func() { _ = st.Close() })
+	e := &env{t: t, st: st, f: faulty{Store: st, fail: map[string]int{}, calls: map[string]int{}}}
+	e.h = New(Config{
+		Departments: directory.NewDepartments(e.f), Employees: directory.NewEmployees(e.f), Holidays: directory.NewHolidays(e.f),
+		Rules: rules.New(e.f), Importer: importer.New(e.f), Calculation: calculation.New(e.f, rules.New(e.f)), Data: e.f,
+		LoadSample: func(c context.Context) error {
+			return sample.Load(c, e.st, directory.NewHolidays(e.st), importer.New(e.st))
+		},
+		Shutdown: func() { e.stopped.Store(true) },
+		Web:      fstest.MapFS{"index.html": {Data: []byte("<html>ok</html>")}},
+		Version:  "test",
+		Now:      func() time.Time { return time.Date(2026, 11, 30, 9, 5, 0, 0, time.UTC) },
+		Logf:     func(format string, _ ...any) { e.logs = append(e.logs, format) },
+	})
+	return e
+}
+
+// call sends a request from this machine's own page and returns the response.
+func (e *env) call(method, path string, body any) *httptest.ResponseRecorder {
+	e.t.Helper()
+	var reader *bytes.Reader
+	switch b := body.(type) {
+	case nil:
+		reader = bytes.NewReader(nil)
+	case string:
+		reader = bytes.NewReader([]byte(b))
+	case []byte:
+		reader = bytes.NewReader(b)
+	default:
+		reader = bytes.NewReader(testkit.Must(json.Marshal(b)).At(e.t))
+	}
+	r := httptest.NewRequest(method, path, reader)
+	r.Host = "127.0.0.1:8080"
+	r.Header.Set("Origin", "http://127.0.0.1:8080")
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, r)
+	return w
+}
+
+func (e *env) status(method, path string, body any) int { return e.call(method, path, body).Code }
+
+// decode reads the JSON body of a response.
+func decode[T any](t *testing.T, w *httptest.ResponseRecorder) T {
+	t.Helper()
+	var v T
+	testkit.NoError(t, json.Unmarshal(w.Body.Bytes(), &v))
+	return v
+}
+
+func (e *env) errorMessage(w *httptest.ResponseRecorder) string { return decode[failure](e.t, w).Error }
+
+func contains(t *testing.T, s, want string) {
+	t.Helper()
+	if !strings.Contains(s, want) {
+		t.Errorf("%q does not contain %q", s, want)
+	}
+}

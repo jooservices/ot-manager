@@ -211,3 +211,11 @@ func TestOnARestDayEveryUnpaidMinuteAfterTheEndCounts(t *testing.T) {
 	d := w.report(0).Details[0]
 	testkit.Eq(t, "extra and type", [2]any{d.Extra, d.Types[0]}, [2]any{60, DayRest})
 }
+
+func TestShortStoredRowsAreSkippedNotCrashed(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, rowOf(jul, []any{}), rowOf(jul, []any{1.0, "An"}))
+	w.load(store.KindAttendance, rowOf(jul, []any{}))
+	testkit.Eq(t, "rows", len(w.report(0).Details), 0)
+}

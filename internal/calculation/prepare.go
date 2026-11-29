@@ -63,14 +63,27 @@ func toMinute(serial, fraction float64) overtime.Minute {
 	return overtime.Minute((int64(math.Floor(serial))-excelEpoch)*minutesPerDay + int64(math.Round(fraction*minutesPerDay)))
 }
 
+// cellAt returns cell k, or nil when the stored row is shorter than expected.
+func cellAt(cells []any, k int) any {
+	if k >= len(cells) {
+		return nil
+	}
+	return cells[k]
+}
+
 func at(cells []any, k int) float64 {
-	f, _ := cells[k].(float64)
+	f, _ := cellAt(cells, k).(float64)
 	return f
 }
 
 func isNumber(cells []any, k int) bool {
-	_, ok := cells[k].(float64)
+	_, ok := cellAt(cells, k).(float64)
 	return ok
+}
+
+func textAt(cells []any, k int) string {
+	s, _ := cellAt(cells, k).(string)
+	return s
 }
 
 // people builds the persons and the lookups by folded name and by code (including former codes).
@@ -125,8 +138,7 @@ func registrationOf(n int, cells []any, byName map[string]*person) (registration
 	if end <= start {
 		end += minutesPerDay
 	}
-	name, _ := cells[fileimport.OTName].(string)
-	status, _ := cells[fileimport.OTStatus].(string)
+	name, status := textAt(cells, fileimport.OTName), textAt(cells, fileimport.OTStatus)
 	return registration{
 		index: n, name: name, person: byName[textfold.Fold(name)], day: start.Day(), window: overtime.Window{Start: start, End: end},
 		approved: status == fileimport.Approved,
@@ -137,8 +149,7 @@ func registrationOf(n int, cells []any, byName map[string]*person) (registration
 // recordOf reads one row of the attendance report; ok is false when the person is unknown, the date is not a date
 // or neither time was recorded.
 func recordOf(cells []any, byCode map[string]*person) (record, bool) {
-	code, _ := cells[fileimport.AttCode].(string)
-	p := byCode[code]
+	p := byCode[textAt(cells, fileimport.AttCode)]
 	if p == nil || !isNumber(cells, fileimport.AttDate) {
 		return record{}, false
 	}

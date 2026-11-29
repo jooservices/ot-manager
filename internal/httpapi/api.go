@@ -1,0 +1,93 @@
+// Package httpapi is the JSON API and the static site of the local application. It only translates requests
+// to calls of the services and their results to responses; every rule lives in the services.
+package httpapi
+
+import (
+	"context"
+	"io/fs"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/jooservices/ot-manager/internal/calculation"
+	"github.com/jooservices/ot-manager/internal/directory"
+	"github.com/jooservices/ot-manager/internal/importer"
+	"github.com/jooservices/ot-manager/internal/rules"
+	"github.com/jooservices/ot-manager/internal/store"
+)
+
+// Data is the part of the repository the API reads directly.
+type Data interface {
+	FileInfo(ctx context.Context, kind store.Kind) (store.File, error)
+	RowCount(ctx context.Context, kind store.Kind) (int, error)
+	Rows(ctx context.Context, kind store.Kind, month int) ([]store.Row, error)
+	Months(ctx context.Context) ([]int, error)
+	Backup(ctx context.Context) ([]byte, error)
+	Restore(ctx context.Context, data []byte) error
+}
+
+// Config wires the API to the services behind it.
+type Config struct {
+	Departments directory.Departments
+	Employees   directory.Employees
+	Holidays    directory.Holidays
+	Rules       rules.Service
+	Importer    importer.Service
+	Calculation calculation.Service
+	Data        Data
+	LoadSample  func(ctx context.Context) error // replaces everything with the demonstration data
+	Shutdown    func()                          // stops the application
+	Web         fs.FS                           // the built user interface
+	Version     string
+	Now         func() time.Time
+	Logf        func(format string, args ...any) // where unexpected errors are written
+}
+
+type api struct{ Config }
+
+// route is one endpoint: it returns a value to send as JSON, a download, or nil for "no content".
+type route func(r *http.Request) (any, error)
+
+// New returns the handler of the whole application.
+func New(c Config) http.Handler {
+	if c.Now == nil {
+		c.Now = time.Now
+	}
+	if c.Logf == nil {
+		c.Logf = log.Printf
+	}
+	a := &api{c}
+	mux := http.NewServeMux()
+	for pattern, h := range a.routes() {
+		mux.HandleFunc(pattern, serve(a.Logf, h))
+	}
+	mux.Handle("/", http.FileServerFS(c.Web))
+	return guard(mux)
+}
+
+func (a *api) routes() map[string]route {
+	return map[string]route{
+		"GET /api/health":                  a.health,
+		"GET /api/bootstrap":               a.bootstrap,
+		"GET /api/departments/suggest-key": a.suggestKey,
+		"POST /api/departments":            a.createDepartment,
+		"PUT /api/departments/{id}":        a.updateDepartment,
+		"DELETE /api/departments/{id}":     a.deleteDepartment,
+		"POST /api/employees":              a.createEmployee,
+		"PUT /api/employees/{id}":          a.updateEmployee,
+		"DELETE /api/employees/{id}":       a.deleteEmployee,
+		"POST /api/holidays":               a.saveHoliday,
+		"POST /api/holidays/range":         a.saveHolidayRange,
+		"DELETE /api/holidays/{day}":       a.deleteHoliday,
+		"PUT /api/rules":                   a.putRules,
+		"POST /api/files/{kind}":           a.importFile,
+		"DELETE /api/files/{kind}":         a.clearFile,
+		"GET /api/data/{kind}":             a.fileRows,
+		"GET /api/calculation":             a.calculate,
+		"GET /api/export":                  a.export,
+		"POST /api/sample":                 a.sample,
+		"GET /api/backup":                  a.backup,
+		"POST /api/restore":                a.restore,
+		"POST /api/shutdown":               a.shutdown,
+	}
+}

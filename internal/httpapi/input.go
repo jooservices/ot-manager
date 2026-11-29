@@ -1,0 +1,84 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+
+	"github.com/jooservices/ot-manager/internal/directory"
+	"github.com/jooservices/ot-manager/internal/store"
+)
+
+const (
+	maxJSON   = 64 << 20  // a month of attendance rows is a few megabytes
+	maxBackup = 512 << 20 // a backup file
+)
+
+var errBadRequest = directory.ValidationError("Dữ liệu gửi lên không hợp lệ.")
+
+// body decodes the JSON body of a request into T.
+func body[T any](r *http.Request) (T, error) {
+	var v T
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxJSON))
+	if err := dec.Decode(&v); err != nil {
+		return v, errBadRequest
+	}
+	return v, nil
+}
+
+// rawBody reads the whole body, at most maxBackup bytes.
+func rawBody(r *http.Request) ([]byte, error) {
+	data, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxBackup))
+	if err != nil {
+		return nil, errBadRequest
+	}
+	return data, nil
+}
+
+// pathID reads the numeric {id} of the path; anything else is "not found".
+func pathID(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0, store.ErrNotFound
+	}
+	return id, nil
+}
+
+// kindOf maps {kind} in the path to a file kind.
+func kindOf(r *http.Request) (store.Kind, error) {
+	switch r.PathValue("kind") {
+	case "ot":
+		return store.KindOvertime, nil
+	case "bcc":
+		return store.KindAttendance, nil
+	}
+	return "", store.ErrNotFound
+}
+
+// monthParam reads ?month=YYYYMM; absent means 0, "the latest".
+func monthParam(r *http.Request) (int, error) {
+	raw := r.URL.Query().Get("month")
+	if raw == "" {
+		return 0, nil
+	}
+	m, err := strconv.Atoi(raw)
+	if err != nil || m < 190001 || m%100 < 1 || m%100 > 12 {
+		return 0, errBadRequest
+	}
+	return m, nil
+}
+
+// decodeRows turns stored rows into their cells.
+func decodeRows(rows []store.Row) ([][]any, error) {
+	out := make([][]any, len(rows))
+	for i, row := range rows {
+		if err := json.Unmarshal([]byte(row.Data), &out[i]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func errIsNotFound(err error) bool { return errors.Is(err, store.ErrNotFound) }

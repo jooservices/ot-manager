@@ -10,30 +10,30 @@ import (
 
 // Department is a group of people with its own weekly rest days. Key starts every employee code.
 type Department struct {
-	ID     int64
-	Key    string
-	Name   string
-	SatOff bool
-	SunOff bool
-	Seq    int64
+	ID     int64  `json:"id"`
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	SatOff bool   `json:"satOff"`
+	SunOff bool   `json:"sunOff"`
+	Seq    int64  `json:"seq"`
 }
 
 // Employee is a person. Code is empty until the person has a department; Hourly is 0 when the pay per hour is derived from Salary.
 type Employee struct {
-	ID       int64
-	Code     string
-	Name     string
-	DeptID   int64
-	Salary   int64
-	Hourly   int64
-	OldCodes []string
+	ID       int64    `json:"id"`
+	Code     string   `json:"code"`
+	Name     string   `json:"name"`
+	DeptID   int64    `json:"deptId"`
+	Salary   int64    `json:"salary"`
+	Hourly   int64    `json:"hourly"`
+	OldCodes []string `json:"oldCodes"`
 }
 
 // Holiday is a public holiday on one day (YYYY-MM-DD). Src says where it came from.
 type Holiday struct {
-	Day  string
-	Name string
-	Src  string
+	Day  string `json:"day"`
+	Name string `json:"name"`
+	Src  string `json:"src"`
 }
 
 func b2i(b bool) int64 {

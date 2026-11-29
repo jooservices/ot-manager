@@ -1,0 +1,304 @@
+package httpapi
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/jooservices/ot-manager/internal/directory"
+	"github.com/jooservices/ot-manager/internal/export"
+	"github.com/jooservices/ot-manager/internal/fileimport"
+	"github.com/jooservices/ot-manager/internal/rules"
+	"github.com/jooservices/ot-manager/internal/store"
+)
+
+func (a *api) health(*http.Request) (any, error) {
+	return map[string]string{"status": "ok", "version": a.Version}, nil
+}
+
+// fileState says whether a file is loaded and how big it is.
+type fileState struct {
+	Loaded bool   `json:"loaded"`
+	Name   string `json:"name"`
+	Rows   int    `json:"rows"`
+}
+
+// bootstrap is everything the screens need at start and after every change.
+type bootstrap struct {
+	Departments []directory.DepartmentView `json:"departments"`
+	Employees   []store.Employee           `json:"employees"`
+	Holidays    []store.Holiday            `json:"holidays"`
+	Rules       rules.Settings             `json:"rules"`
+	Files       map[string]fileState       `json:"files"`
+	Months      []int                      `json:"months"`
+	Columns     map[string][]string        `json:"columns"`
+	Version     string                     `json:"version"`
+}
+
+func (a *api) bootstrap(r *http.Request) (any, error) {
+	ctx := r.Context()
+	out := bootstrap{Version: a.Version, Columns: map[string][]string{
+		"ot": fileimport.Columns(store.KindOvertime), "bcc": fileimport.Columns(store.KindAttendance),
+	}}
+	var err error
+	if out.Departments, err = a.Departments.List(ctx); err != nil {
+		return nil, err
+	}
+	if out.Employees, err = a.Employees.List(ctx); err != nil {
+		return nil, err
+	}
+	if out.Holidays, err = a.Holidays.List(ctx); err != nil {
+		return nil, err
+	}
+	if out.Rules, err = a.Rules.Get(ctx); err != nil {
+		return nil, err
+	}
+	if out.Months, err = a.Data.Months(ctx); err != nil {
+		return nil, err
+	}
+	if out.Files, err = a.files(r); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// files reports the state of both files.
+func (a *api) files(r *http.Request) (map[string]fileState, error) {
+	out := map[string]fileState{}
+	for key, kind := range map[string]store.Kind{"ot": store.KindOvertime, "bcc": store.KindAttendance} {
+		state, err := a.fileState(r, kind)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = state
+	}
+	return out, nil
+}
+
+func (a *api) fileState(r *http.Request, kind store.Kind) (fileState, error) {
+	f, err := a.Data.FileInfo(r.Context(), kind)
+	if err != nil {
+		if errIsNotFound(err) {
+			return fileState{}, nil
+		}
+		return fileState{}, err
+	}
+	rows, err := a.Data.RowCount(r.Context(), kind)
+	return fileState{Loaded: true, Name: f.Name, Rows: rows}, err
+}
+
+func (a *api) suggestKey(r *http.Request) (any, error) {
+	key, err := a.Departments.SuggestKey(r.Context(), r.URL.Query().Get("name"))
+	return map[string]string{"key": key}, err
+}
+
+func (a *api) createDepartment(r *http.Request) (any, error) {
+	in, err := body[directory.DepartmentInput](r)
+	if err != nil {
+		return nil, err
+	}
+	return a.Departments.Create(r.Context(), in)
+}
+
+func (a *api) updateDepartment(r *http.Request) (any, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	in, err := body[directory.DepartmentInput](r)
+	if err != nil {
+		return nil, err
+	}
+	return a.Departments.Update(r.Context(), id, in)
+}
+
+func (a *api) deleteDepartment(r *http.Request) (any, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	return nil, a.Departments.Delete(r.Context(), id)
+}
+
+func (a *api) createEmployee(r *http.Request) (any, error) {
+	in, err := body[directory.EmployeeInput](r)
+	if err != nil {
+		return nil, err
+	}
+	return a.Employees.Create(r.Context(), in)
+}
+
+func (a *api) updateEmployee(r *http.Request) (any, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	in, err := body[directory.EmployeeInput](r)
+	if err != nil {
+		return nil, err
+	}
+	return a.Employees.Update(r.Context(), id, in)
+}
+
+func (a *api) deleteEmployee(r *http.Request) (any, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	return nil, a.Employees.Delete(r.Context(), id)
+}
+
+type holidayInput struct {
+	Day  string `json:"day"`
+	From string `json:"from"`
+	To   string `json:"to"`
+	Name string `json:"name"`
+}
+
+func (a *api) saveHoliday(r *http.Request) (any, error) {
+	in, err := body[holidayInput](r)
+	if err != nil {
+		return nil, err
+	}
+	return a.Holidays.Save(r.Context(), in.Day, in.Name)
+}
+
+func (a *api) saveHolidayRange(r *http.Request) (any, error) {
+	in, err := body[holidayInput](r)
+	if err != nil {
+		return nil, err
+	}
+	n, err := a.Holidays.SaveRange(r.Context(), in.From, in.To, in.Name)
+	return map[string]int{"count": n}, err
+}
+
+func (a *api) deleteHoliday(r *http.Request) (any, error) {
+	return nil, a.Holidays.Delete(r.Context(), r.PathValue("day"))
+}
+
+func (a *api) putRules(r *http.Request) (any, error) {
+	in, err := body[rules.Settings](r)
+	if err != nil {
+		return nil, err
+	}
+	return in, a.Rules.Put(r.Context(), in)
+}
+
+// importResult is what the user sees after choosing a file.
+type importResult struct {
+	Stored   bool     `json:"stored"`
+	Errors   []string `json:"errors"`
+	Warnings []string `json:"warnings"`
+	Count    int      `json:"count"`
+	Groups   []string `json:"groups"`
+}
+
+type importInput struct {
+	Name string  `json:"name"`
+	Rows [][]any `json:"rows"`
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func (a *api) importFile(r *http.Request) (any, error) {
+	kind, err := kindOf(r)
+	if err != nil {
+		return nil, err
+	}
+	in, err := body[importInput](r)
+	if err != nil {
+		return nil, err
+	}
+	report, err := a.Importer.Import(r.Context(), kind, in.Name, in.Rows)
+	if err != nil {
+		return nil, err
+	}
+	return importResult{
+		Stored: len(report.Errors) == 0, Errors: nonNil(report.Errors), Warnings: nonNil(report.Warnings),
+		Count: len(report.Rows), Groups: nonNil(report.Groups),
+	}, nil
+}
+
+func (a *api) clearFile(r *http.Request) (any, error) {
+	kind, err := kindOf(r)
+	if err != nil {
+		return nil, err
+	}
+	return nil, a.Importer.Clear(r.Context(), kind)
+}
+
+// fileRows is a stored file as the screens show it: the cells of the rows of one month.
+type fileRows struct {
+	Rows [][]any `json:"rows"`
+}
+
+func (a *api) fileRows(r *http.Request) (any, error) {
+	kind, err := kindOf(r)
+	if err != nil {
+		return nil, err
+	}
+	month, err := monthParam(r)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.Data.Rows(r.Context(), kind, month)
+	if err != nil {
+		return nil, err
+	}
+	cells, err := decodeRows(rows)
+	return fileRows{Rows: cells}, err
+}
+
+func (a *api) calculate(r *http.Request) (any, error) {
+	month, err := monthParam(r)
+	if err != nil {
+		return nil, err
+	}
+	return a.Calculation.Report(r.Context(), month)
+}
+
+func (a *api) export(r *http.Request) (any, error) {
+	month, err := monthParam(r)
+	if err != nil {
+		return nil, err
+	}
+	report, err := a.Calculation.Report(r.Context(), month)
+	if err != nil {
+		return nil, err
+	}
+	if report.Month == 0 {
+		return nil, directory.ValidationError("Chưa có dữ liệu để xuất.")
+	}
+	settings, err := a.Rules.Get(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	data, err := export.Workbook(report, settings)
+	return download{export.Filename(report.Month), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data}, err
+}
+
+func (a *api) sample(r *http.Request) (any, error) { return nil, a.LoadSample(r.Context()) }
+
+func (a *api) backup(r *http.Request) (any, error) {
+	data, err := a.Data.Backup(r.Context())
+	name := "ot-manager-" + a.Now().Format("20060102-1504") + ".db"
+	return download{name, "application/octet-stream", data}, err
+}
+
+func (a *api) restore(r *http.Request) (any, error) {
+	data, err := rawBody(r)
+	if err != nil {
+		return nil, err
+	}
+	return nil, a.Data.Restore(r.Context(), data)
+}
+
+// shutdown answers first and stops the application a moment later.
+func (a *api) shutdown(*http.Request) (any, error) {
+	time.AfterFunc(200*time.Millisecond, a.Shutdown)
+	return nil, nil
+}

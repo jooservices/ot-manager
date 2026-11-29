@@ -95,7 +95,7 @@ func (s *Store) DeleteDepartment(ctx context.Context, id int64) error {
 // splitCodes and joinCodes store the old codes of an employee as one comma-separated text; a code never contains a comma.
 func splitCodes(v string) []string {
 	if v == "" {
-		return nil
+		return []string{} // never nil: it is sent to the browser as [] and not as null
 	}
 	return strings.Split(v, ",")
 }

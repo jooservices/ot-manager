@@ -1,0 +1,134 @@
+# Builds the application for six systems when a version tag (v1.2.3) is pushed, checks the builds that can run on the
+# runners, and publishes them with their checksums as a GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    name: Build the user interface
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install, test and build
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ui
+          path: internal/web/dist
+          include-hidden-files: true
+          if-no-files-found: error
+
+  build:
+    name: Build (${{ matrix.goos }} ${{ matrix.goarch }})
+    needs: ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { goos: windows, goarch: amd64 }
+          - { goos: windows, goarch: arm64 }
+          - { goos: darwin, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 }
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: ui
+          path: internal/web/dist
+      - name: Compile and package
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          name="ot-manager_${VERSION}_${GOOS}_${GOARCH}"
+          exe="ot-manager"; [ "$GOOS" = windows ] && exe="ot-manager.exe"
+          mkdir -p "dist/$name"
+          go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "dist/$name/$exe" ./cmd/ot-manager
+          cp README.md LICENSE "dist/$name/"
+          cd dist
+          if [ "$GOOS" = windows ]; then zip -qr "$name.zip" "$name"; else tar -czf "$name.tar.gz" "$name"; fi
+          rm -rf "$name"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  smoke:
+    name: Run the build (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, goos: linux, goarch: amd64 }
+          - { os: windows-latest, goos: windows, goarch: amd64 }
+          - { os: macos-latest, goos: darwin, goarch: arm64 }
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: package
+      - name: Unpack
+        shell: bash
+        run: |
+          cd package
+          if [ "${{ matrix.goos }}" = windows ]; then unzip -q *.zip; else tar -xzf *.tar.gz; fi
+      - name: Self-check (start, call the API and the page, stop)
+        shell: bash
+        run: |
+          exe=$(ls package/ot-manager_*/ot-manager* | grep -v -e README -e LICENSE | head -1)
+          "$exe" --version
+          "$exe" --check
+
+  release:
+    name: Publish the release
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          path: packages
+          merge-multiple: true
+      - name: Checksums
+        working-directory: packages
+        run: sha256sum * > SHA256SUMS
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" packages/* --repo "$GITHUB_REPOSITORY" --title "OT Manager $TAG" --generate-notes

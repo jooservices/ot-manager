@@ -2,7 +2,37 @@
 
 Overtime approval, attendance and overtime pay for one machine. Download one file for your system, start it, and it opens in your browser. No server, no login, no setup.
 
-Status: under construction. The overtime calculation engine (`internal/overtime`) is done and verified; the data store, file import, user interface and release builds are next.
+## Download and run
+
+Get the file for your system from the [latest release](https://github.com/jooservices/ot-manager/releases/latest) and check it against `SHA256SUMS` if you like.
+
+| System | File |
+|---|---|
+| Windows (Intel/AMD) | `ot-manager_<version>_windows_amd64.zip` |
+| Windows (ARM) | `ot-manager_<version>_windows_arm64.zip` |
+| macOS (Apple Silicon: M1, M2, M3, M4) | `ot-manager_<version>_darwin_arm64.tar.gz` |
+| macOS (Intel) | `ot-manager_<version>_darwin_amd64.tar.gz` |
+| Linux (Intel/AMD) | `ot-manager_<version>_linux_amd64.tar.gz` |
+| Linux (ARM) | `ot-manager_<version>_linux_arm64.tar.gz` |
+
+**macOS.** The build is not signed by Apple, so macOS blocks a file that was downloaded in a browser. Unpack and start it from Terminal; the first command removes the block:
+
+```sh
+cd ~/Downloads
+tar -xzf ot-manager_*_darwin_*.tar.gz
+xattr -dr com.apple.quarantine ot-manager_*_darwin_*
+./ot-manager_*_darwin_*/ot-manager
+```
+
+**Windows.** Unpack the zip and double-click `ot-manager.exe`. If SmartScreen warns, choose "More info" then "Run anyway".
+
+**Linux.** `tar -xzf ot-manager_*_linux_*.tar.gz && ./ot-manager_*_linux_*/ot-manager`.
+
+The program starts a local server on your machine only (`http://127.0.0.1:47831`, or a free port when that one is busy) and opens your default browser. Keep its window open while you work; choose "Thoát ứng dụng" in the menu (top right) or press Ctrl+C to stop it. Starting it a second time just opens the browser on the running one.
+
+To try it without your own files, open the menu and choose "Nạp dữ liệu mẫu", or use the two Excel files in [`samples/`](samples) on the "Duyệt OT" and "Chấm công" screens. All data in them is made up.
+
+Your data is one SQLite file: `~/Library/Application Support/OT Manager` (macOS), `%AppData%\OT Manager` (Windows) or `~/.local/share/ot-manager` (Linux). Use "Sao lưu dữ liệu" and "Khôi phục từ file sao lưu" in the menu to move it between machines. Options: `--port`, `--data-dir`, `--no-browser`, `--version`.
 
 ## What it does
 
@@ -22,11 +52,18 @@ Status: under construction. The overtime calculation engine (`internal/overtime`
 
 ## Development
 
-Requires Go 1.27.4. Node 26 LTS is needed from the user-interface phase on.
+Requires Go 1.27.4 and Node 26 LTS.
 
 ```sh
-make ci   # vet, build, lint, no suppressions, 100% statement and branch coverage
+make ci       # Go: vet, build, lint, no suppressions, 100% statement and branch coverage
+make binary   # builds the interface (web/) and the application for this machine: ./ot-manager
+cd web && npm run dev   # interface with hot reload; run the application next to it on port 47831
+cd web && npm test      # interface tests
 ```
+
+`internal/` holds the Go packages: `overtime` (the calculation, no dependencies), `store` (SQLite), `fileimport` and `importer` (Excel files), `calculation` (the report), `directory` and `rules` (people, departments, holidays, rules), `export` (Excel output), `httpapi` and `launcher` (the local server). The interface in `web/` is built into `internal/web/dist` and embedded in the binary.
+
+A release is made by pushing a tag: `git tag v0.1.0 && git push origin v0.1.0`. The Release workflow builds six binaries, runs each runner's own build with `--check` and publishes them with `SHA256SUMS`.
 
 ## License
 

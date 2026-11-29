@@ -18,3 +18,5 @@ web/node_modules/
 web/coverage/
 web/test-results/
 web/playwright-report/
+/ot-manager
+/ot-manager.exe

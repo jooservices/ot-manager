@@ -1,0 +1,155 @@
+// Shapes of the JSON the Go API sends and receives.
+
+export interface Department {
+  id: number;
+  key: string;
+  name: string;
+  satOff: boolean;
+  sunOff: boolean;
+  seq: number;
+}
+export interface DepartmentView extends Department {
+  people: number;
+}
+export interface Employee {
+  id: number;
+  code: string;
+  name: string;
+  deptId: number;
+  salary: number;
+  hourly: number;
+  oldCodes: string[];
+}
+export interface Holiday {
+  day: string;
+  name: string;
+  src: string;
+}
+export type Coefficients = [number, number, number, number];
+export interface DayTypes<T> {
+  ordinary: T;
+  rest: T;
+  holiday: T;
+}
+export interface Settings {
+  dayCapHours: DayTypes<number>;
+  monthCapHours: number;
+  yearCapHours: number;
+  standardHours: number;
+  coefficients: DayTypes<Coefficients>;
+}
+export interface FileState {
+  loaded: boolean;
+  name: string;
+  rows: number;
+}
+export type FileKind = "ot" | "bcc";
+export interface Bootstrap {
+  departments: DepartmentView[];
+  employees: Employee[];
+  holidays: Holiday[];
+  rules: Settings;
+  files: Record<FileKind, FileState>;
+  months: number[];
+  columns: Record<FileKind, string[]>;
+  version: string;
+}
+
+export type Cell = string | number | null;
+export type Row = Cell[];
+
+export interface ImportResult {
+  stored: boolean;
+  errors: string[];
+  warnings: string[];
+  count: number;
+  groups: string[];
+}
+
+export interface Kpi {
+  minutes: number;
+  taxable: number;
+  money: number;
+  taxMoney: number;
+  registered: number;
+}
+export interface Quality {
+  noSalary: number;
+  unmatched: number;
+  late: number;
+  unregistered: number;
+}
+export interface SummaryRow {
+  employeeId: number;
+  code: string;
+  name: string;
+  deptId: number;
+  deptName: string;
+  hourly: number;
+  count: number;
+  minutes: number;
+  dayExcess: number;
+  monthExcess: number;
+  yearExcess: number;
+  taxable: number;
+  money: number;
+  taxMoney: number;
+  yearToDate: number;
+}
+export interface SegmentRow {
+  day: string;
+  band: number;
+  type: string;
+  coef: number;
+  minutes: number;
+  dayExcess: number;
+  monthExcess: number;
+  yearExcess: number;
+  taxable: number;
+  money: number;
+  taxMoney: number;
+}
+export interface DetailRow {
+  index: number;
+  employeeId: number;
+  code: string;
+  name: string;
+  deptName: string;
+  day: string;
+  weekday: number;
+  start: string;
+  end: string;
+  presentFrom: string;
+  presentTo: string;
+  minutes: number;
+  types: string[];
+  dayExcess: number;
+  monthExcess: number;
+  yearExcess: number;
+  taxable: number;
+  money: number;
+  taxMoney: number;
+  status: string;
+  note: string;
+  late: boolean;
+  extra: number;
+  segments: SegmentRow[];
+}
+export interface UnregisteredRow {
+  code: string;
+  name: string;
+  day: string;
+  from: string;
+  to: string;
+  minutes: number;
+}
+export interface Report {
+  month: number;
+  months: number[];
+  firstDay: string;
+  kpi: Kpi;
+  quality: Quality;
+  summary: SummaryRow[];
+  details: DetailRow[];
+  unregistered: UnregisteredRow[];
+}

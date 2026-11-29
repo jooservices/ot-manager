@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -83,6 +84,8 @@ func TestFileRoutesRefuseBadInput(t *testing.T) {
 	testkit.Eq(t, "unknown kind on data", e.status("GET", "/api/data/x", nil), http.StatusNotFound)
 	testkit.Eq(t, "bad month", e.status("GET", "/api/data/ot?month=abc", nil), http.StatusBadRequest)
 	testkit.Eq(t, "month out of range", e.status("GET", "/api/data/ot?month=202613", nil), http.StatusBadRequest)
+	testkit.Eq(t, "month zero", e.status("GET", "/api/data/ot?month=202600", nil), http.StatusBadRequest)
+	testkit.Eq(t, "year too old", e.status("GET", "/api/data/ot?month=100001", nil), http.StatusBadRequest)
 	testkit.Eq(t, "month on calculation", e.status("GET", "/api/calculation?month=x", nil), http.StatusBadRequest)
 	testkit.Eq(t, "month on export", e.status("GET", "/api/export?month=x", nil), http.StatusBadRequest)
 }
@@ -207,7 +210,7 @@ func TestOnlyThisMachineAndItsOwnPagesAreServed(t *testing.T) {
 		e.h.ServeHTTP(w, r)
 		testkit.Eq(t, host, w.Code, http.StatusForbidden)
 	}
-	for _, host := range []string{"localhost:8080", "localhost", "127.0.0.1:1", "[::1]:8080"} {
+	for _, host := range []string{"localhost:8080", "localhost", "127.0.0.1:1", "[::1]:8080", "[::1]"} {
 		r := httptest.NewRequest("GET", "/api/health", nil)
 		r.Host = host
 		w := httptest.NewRecorder()
@@ -255,4 +258,25 @@ func TestStatusOfMapsEveryKindOfError(t *testing.T) {
 		status, _ := statusOf(err)
 		testkit.Eq(t, err.Error(), status, want)
 	}
+}
+
+func TestAHeadRequestIsSafeToo(t *testing.T) {
+	r := httptest.NewRequest("HEAD", "/", nil)
+	r.Host = "127.0.0.1:8080"
+	r.Header.Set("Origin", "http://evil.example")
+	w := httptest.NewRecorder()
+	newEnv(t).h.ServeHTTP(w, r)
+	testkit.Eq(t, "head", w.Code, http.StatusOK)
+}
+
+func TestARequestTheBrowserAbandonedIsNotAnError(t *testing.T) {
+	e := newEnv(t)
+	c, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := httptest.NewRequest("GET", "/api/calculation", nil).WithContext(c)
+	r.Host = "127.0.0.1:8080"
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, r)
+	testkit.Eq(t, "nothing logged", len(e.logs), 0)
+	testkit.Eq(t, "nothing written", w.Body.Len(), 0)
 }

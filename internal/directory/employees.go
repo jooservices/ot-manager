@@ -73,7 +73,7 @@ func (s Employees) Create(ctx context.Context, in EmployeeInput) (store.Employee
 	if err := in.check(); err != nil {
 		return store.Employee{}, err
 	}
-	e := store.Employee{Name: strings.TrimSpace(in.Name), Salary: in.Salary, Hourly: in.Hourly}
+	e := store.Employee{Name: strings.TrimSpace(in.Name), Salary: in.Salary, Hourly: in.Hourly, OldCodes: []string{}}
 	if in.DeptID != 0 {
 		if err := s.assign(ctx, &e, in.DeptID); err != nil {
 			return store.Employee{}, err

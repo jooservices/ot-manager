@@ -1,0 +1,68 @@
+import type { Bootstrap, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Row, Settings } from "../types";
+
+/** An error the server explained in words for the user. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+const FALLBACK = "Không kết nối được với ứng dụng. Kiểm tra rằng OT Manager vẫn đang chạy.";
+
+async function failure(response: Response): Promise<ApiError> {
+  const body = (await response.json().catch(() => ({}))) as { error?: string };
+  return new ApiError(body.error ?? FALLBACK, response.status);
+}
+
+async function send(method: string, path: string, body?: BodyInit, type?: string): Promise<Response> {
+  const response = await fetch(path, { method, body, headers: type ? { "Content-Type": type } : undefined }).catch(() => {
+    throw new ApiError(FALLBACK, 0);
+  });
+  if (!response.ok) throw await failure(response);
+  return response;
+}
+
+async function json<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await send(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : "application/json");
+  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+}
+
+export interface DepartmentInput {
+  name: string;
+  key: string;
+  satOff: boolean;
+  sunOff: boolean;
+}
+export interface EmployeeInput {
+  name: string;
+  deptId: number;
+  salary: number;
+  hourly: number;
+}
+
+export const api = {
+  bootstrap: () => json<Bootstrap>("GET", "/api/bootstrap"),
+  suggestKey: (name: string) => json<{ key: string }>("GET", `/api/departments/suggest-key?name=${encodeURIComponent(name)}`).then((r) => r.key),
+  createDepartment: (input: DepartmentInput) => json<Department>("POST", "/api/departments", input),
+  updateDepartment: (id: number, input: DepartmentInput) => json<DepartmentView>("PUT", `/api/departments/${id}`, input),
+  deleteDepartment: (id: number) => json<void>("DELETE", `/api/departments/${id}`),
+  createEmployee: (input: EmployeeInput) => json<Employee>("POST", "/api/employees", input),
+  updateEmployee: (id: number, input: EmployeeInput) => json<Employee>("PUT", `/api/employees/${id}`, input),
+  deleteEmployee: (id: number) => json<void>("DELETE", `/api/employees/${id}`),
+  saveHoliday: (day: string, name: string) => json<Holiday>("POST", "/api/holidays", { day, name }),
+  saveHolidayRange: (from: string, to: string, name: string) => json<{ count: number }>("POST", "/api/holidays/range", { from, to, name }),
+  deleteHoliday: (day: string) => json<void>("DELETE", `/api/holidays/${day}`),
+  saveRules: (rules: Settings) => json<Settings>("PUT", "/api/rules", rules),
+  importFile: (kind: FileKind, name: string, rows: unknown[][]) => json<ImportResult>("POST", `/api/files/${kind}`, { name, rows }),
+  clearFile: (kind: FileKind) => json<void>("DELETE", `/api/files/${kind}`),
+  fileRows: (kind: FileKind, month: number) => json<{ rows: Row[] }>("GET", `/api/data/${kind}?month=${month}`).then((r) => r.rows),
+  calculation: (month: number) => json<Report>("GET", `/api/calculation?month=${month}`),
+  loadSample: () => json<void>("POST", "/api/sample"),
+  restore: (data: ArrayBuffer) => send("POST", "/api/restore", data, "application/octet-stream").then(() => undefined),
+  shutdown: () => json<void>("POST", "/api/shutdown"),
+  exportUrl: (month: number) => `/api/export?month=${month}`,
+  backupUrl: "/api/backup",
+};

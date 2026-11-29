@@ -91,3 +91,11 @@ func TestRulesCanBeSavedAndAreValidated(t *testing.T) {
 	contains(t, e.errorMessage(bad), "Quy tắc OT không hợp lệ")
 	testkit.Eq(t, "bad body", e.status("PUT", "/api/rules", "x"), http.StatusBadRequest)
 }
+
+func TestPeopleWithoutFormerCodesHaveAnEmptyListNotNull(t *testing.T) {
+	e := newEnv(t)
+	created := e.call("POST", "/api/employees", directory.EmployeeInput{Name: "An", Salary: 1})
+	contains(t, created.Body.String(), `"oldCodes":[]`)
+	boot := e.call("GET", "/api/bootstrap", nil)
+	contains(t, boot.Body.String(), `"oldCodes":[]`)
+}

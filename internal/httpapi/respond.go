@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -52,6 +54,9 @@ func sendJSON(w http.ResponseWriter, status int, v any) {
 func serve(logf func(string, ...any), h route) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := h(r)
+		if errors.Is(err, context.Canceled) {
+			return // the browser gave up on the request (for example, it moved to another page): nobody is waiting
+		}
 		if err != nil {
 			status, msg := statusOf(err)
 			if status == http.StatusInternalServerError {
@@ -86,11 +91,12 @@ func guard(next http.Handler) http.Handler {
 }
 
 func localHost(hostport string) bool {
-	host := hostport
-	if i := strings.LastIndex(hostport, ":"); i >= 0 && !strings.HasSuffix(hostport, "]") {
-		host = hostport[:i]
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = hostport // no port
 	}
-	return host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+	host = strings.Trim(host, "[]")
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
 // sameOrigin accepts a safe method, a request with no Origin (not sent from a page) or one from the page's own host.

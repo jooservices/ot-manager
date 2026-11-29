@@ -4,7 +4,7 @@ GOBIN := $(shell $(GO) env GOPATH)/bin
 # and cmd/ot-manager only connects internal/launcher to the operating system.
 PKGS := $(shell $(GO) list ./... | grep -v -e /sqlcgen -e /cmd/)
 
-.PHONY: build test vet lint generate cover branch no-suppress ci
+.PHONY: build test vet lint generate cover branch no-suppress ci ui binary
 
 ## build compiles every package.
 build:
@@ -41,3 +41,12 @@ no-suppress:
 
 ## ci runs every gate.
 ci: vet build lint no-suppress cover branch
+
+## ui builds the user interface into internal/web/dist, where the Go build embeds it.
+ui:
+	rm -rf internal/web/dist/assets internal/web/dist/index.html
+	cd web && npm ci && npm run build
+
+## binary builds the application for this machine with the interface embedded.
+binary: ui
+	$(GO) build -trimpath -ldflags "-s -w -X main.version=$${VERSION:-dev}" -o ot-manager ./cmd/ot-manager

@@ -99,13 +99,12 @@ func (f faulty) Rows(c context.Context, k store.Kind, m int) ([]store.Row, error
 
 // env is an application over an in-memory store.
 type env struct {
-	t        *testing.T
-	st       *store.Store
-	f        faulty
-	h        http.Handler
-	stopped  atomic.Bool
-	logs     []string
-	loadFail bool
+	t       *testing.T
+	st      *store.Store
+	f       faulty
+	h       http.Handler
+	stopped atomic.Bool
+	logs    []string
 }
 
 func newEnv(t *testing.T) *env {

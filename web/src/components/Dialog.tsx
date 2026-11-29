@@ -1,5 +1,5 @@
 import { Icon, type IconName } from "../icons";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 export interface DialogProps {
   title: string;
@@ -21,8 +21,13 @@ export interface DialogProps {
 /** The one dialog of the application: title, fields, an error line and the actions. */
 export function Dialog({ title, children, onSubmit, onClose, submit = "Lưu", cancel = "Hủy", danger, icon, wide, hideCancel, extra }: DialogProps) {
   const [error, setError] = useState("");
+  const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // Esc closes; Ctrl+Enter (⌘+Enter on a Mac) saves from any box, even a multi-line one.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.current?.requestSubmit();
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -35,7 +40,7 @@ export function Dialog({ title, children, onSubmit, onClose, submit = "Lưu", ca
   };
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className={`dialog${wide ? " dlgwide" : ""}`} noValidate role="dialog" aria-modal="true" aria-labelledby="dlgT" onSubmit={(e) => void send(e)}>
+      <form ref={form} className={`dialog${wide ? " dlgwide" : ""}`} noValidate role="dialog" aria-modal="true" aria-labelledby="dlgT" onSubmit={(e) => void send(e)}>
         <h3 id="dlgT">{title}</h3>
         {children}
         {error && <p className="err">{error}</p>}

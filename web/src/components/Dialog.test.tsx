@@ -32,6 +32,16 @@ describe("Dialog", () => {
     await userEvent.pointer({ keys: "[MouseLeft]", target: container.querySelector(".overlay") as Element });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+  it("saves with Ctrl+Enter and with ⌘+Enter, but not with Enter alone outside a box", async () => {
+    const onSubmit = vi.fn(() => "");
+    render(<Dialog title="Thêm" onSubmit={onSubmit} onClose={() => undefined}>fields</Dialog>);
+    await userEvent.keyboard("{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+  });
   it("offers a second action, a custom label and no cancel", async () => {
     const extra = vi.fn();
     const onClose = vi.fn();

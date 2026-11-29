@@ -61,8 +61,8 @@ export function PersonOt({ row, details, employee, rules, month, onClose }: {
         nên <b>{hoursText(row.taxable)} giờ</b> chịu thuế, tiền OT chịu thuế <b>{moneyText(row.taxMoney)} đ</b>. OT lũy kế năm: {hoursText(row.yearToDate)} giờ.
       </p>
       {mine.length > 0 && <Plain label="Các lần OT trong tháng" cols={registrationCols} rows={mine} />}
-      <p className="noprint">
-        {row.employeeId > 0 && <button className="link" type="button" onClick={open}>Xem từng lần OT của người này</button>}{" "}
+      <p className="noprint actions-row">
+        {row.employeeId > 0 && <button className="link" type="button" onClick={open}>Xem từng lần OT của người này</button>}
         <button className="btn" type="button" onClick={() => window.print()}><Icon name="dl" />In phiếu</button>
       </p>
     </Notice>

@@ -5,6 +5,7 @@ import { type ViewId, hashOf } from "../lib/route";
 import { useApp } from "../state/AppState";
 import { Busy, Confirm, Toast } from "./Dialog";
 import { Version } from "./Version";
+import { ShortcutHelp, useShortcuts } from "./Shortcuts";
 
 interface NavItem {
   id: ViewId;
@@ -35,7 +36,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   },
 ];
 
-const NEEDS_FILES = "Cần có file Duyệt OT hoặc file Chấm công trước khi tính OT.";
+export const NEEDS_FILES = "Cần có file Duyệt OT hoặc file Chấm công trước khi tính OT.";
 
 /** The nav entry a view belongs to: both calculation views live under "Tính OT". */
 export const navOf = (view: ViewId): ViewId => (view.startsWith("tinh-ot") ? "tinh-ot" : view);
@@ -65,6 +66,14 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
   const ready = boot !== null && (boot.files.ot.loaded || boot.files.bcc.loaded);
   const blocked = (id: ViewId) => id === "tinh-ot" && !ready;
   const [theme, toggleTheme] = useTheme();
+  const [helping, setHelping] = useState(false);
+  const entries = NAV_GROUPS.flatMap((g) => g.items);
+  const open = (id: ViewId) => {
+    if (blocked(id)) app.say(NEEDS_FILES);
+    else if (dirty && id !== view) setLeaving(id);
+    else go(id);
+  };
+  useShortcuts({ screen: (n) => open((entries[n] as NavItem).id), theme: toggleTheme, help: () => setHelping(true) });
   const go = (target: ViewId) => {
     window.location.hash = hashOf(target);
   };
@@ -74,6 +83,7 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
         <h1>Quản lý OT</h1>
         <span className="grow" />
         {app.boot && <Version version={app.boot.version} />}
+        <button className="ibtn" type="button" title="Phím tắt (?)" aria-label="Phím tắt" onClick={() => setHelping(true)}>?</button>
         <button className="ibtn theme" type="button" title={theme === "dark" ? "Giao diện sáng" : "Giao diện tối"} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={toggleTheme}><Icon name={theme === "dark" ? "sun" : "moon"} /></button>
       </header>
       <div className="shell">
@@ -110,6 +120,7 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
       <footer className="foot">© 2026 · Made by ciu bự for Zú lép</footer>
       <Busy text={app.busy} />
       <Toast message={app.toast} undo={app.toastUndo} onClose={app.clearToast} />
+      {helping && <ShortcutHelp onClose={() => setHelping(false)} />}
       {leaving && (
         <Confirm title="Có thay đổi chưa lưu" label="Rời trang" icon="next" onClose={() => setLeaving(null)} onYes={() => { const target = leaving; setLeaving(null); discard(); go(target); }}>
           Bạn đã sửa Quy tắc OT nhưng chưa lưu. Rời trang sẽ bỏ các thay đổi này.

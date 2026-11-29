@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NAV_GROUPS, Shell, navOf } from "./Shell";
+import { NAV_GROUPS, NEEDS_FILES as NEEDS, Shell, navOf } from "./Shell";
 import { boot } from "../test/fixtures";
 import { renderScreen, stubApi } from "../test/helpers";
 import type { ViewId } from "../lib/route";
@@ -79,6 +79,36 @@ describe("Shell", () => {
     expect(screen.getByRole("button", { name: "Chuyển sang giao diện tối" })).toHaveAttribute("title", "Giao diện tối");
     await userEvent.click(screen.getByRole("button", { name: "Chuyển sang giao diện tối" }));
     expect(screen.getByRole("button", { name: "Chuyển sang giao diện sáng" })).toHaveAttribute("title", "Giao diện sáng");
+  });
+
+  it("opens screens, the theme and the help from the keyboard", async () => {
+    stubApi();
+    await open();
+    await waitFor(() => expect(screen.getByRole("link", { name: /Tính OT/ })).not.toHaveAttribute("aria-disabled"));
+    fireEvent.keyDown(window, { code: "Digit5", altKey: true });
+    expect(window.location.hash).toBe("#phong-ban");
+    fireEvent.keyDown(window, { code: "Digit9", altKey: true });
+    expect(window.location.hash).toBe("#nhat-ky");
+    fireEvent.keyDown(window, { code: "KeyT", altKey: true });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    fireEvent.keyDown(window, { key: "?" });
+    expect(await screen.findByText("Phím tắt")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Đóng" }));
+    await userEvent.click(screen.getByRole("button", { name: "Phím tắt" }));
+    expect(await screen.findByRole("dialog")).toBeVisible();
+  });
+
+  it("does not open the calculation by key while no file is loaded, and asks before leaving unsaved changes", async () => {
+    const none = { loaded: false, name: "", rows: 0, months: [] };
+    stubApi({ "GET /api/bootstrap": { body: boot({ files: { ot: none, bcc: none } }) } });
+    await open("quy-tac-ot", true);
+    fireEvent.keyDown(window, { code: "Digit3", altKey: true });
+    expect((await screen.findAllByRole("status"))[0]).toHaveTextContent(NEEDS);
+    fireEvent.keyDown(window, { code: "Digit5", altKey: true });
+    expect(await screen.findByText("Có thay đổi chưa lưu")).toBeVisible();
+    fireEvent.keyDown(window, { code: "Digit8", altKey: true });
+    expect(window.location.hash).not.toBe("#nhan-su");
+    fireEvent.keyDown(window, { code: "Digit0", altKey: true });
   });
 
   it("asks before leaving unsaved changes and goes on when the user agrees", async () => {

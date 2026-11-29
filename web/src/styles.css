@@ -292,18 +292,11 @@ details.advanced[open] > summary::before { content: "▾ "; }
   color-scheme: light;
 }
 :root[data-theme="light"] input[type=date] { color-scheme: light; }
+.appbar .ibtn { color: var(--on-appbar); font-weight: 500; }
 .appbar .ibtn.theme { color: var(--on-appbar); }
 .backups { margin: 0; padding: var(--sp2) var(--sp4) var(--sp3) var(--sp5); color: var(--muted); font-size: var(--fs-small); }
 code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95em; }
 
-/* Printing a person's pay explanation: only the dialog, in black on white */
-@media print {
-  body * { visibility: hidden; }
-  .dialog, .dialog * { visibility: visible; color: #000; background: transparent; box-shadow: none; }
-  .overlay { position: static; background: none; }
-  .dialog { position: absolute; left: 0; top: 0; width: 100%; max-height: none; border: 0; }
-  .dialog .dlgact, .dialog .noprint { display: none; }
-}
 main > .mselect { display: inline-flex; align-items: center; gap: var(--sp2); color: var(--muted); font-size: var(--fs-small); }
 main > .mselect select { height: var(--ctl-sm); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-s); padding: 0 var(--sp2); }
 .tally { border-collapse: collapse; margin: var(--sp2) 0 var(--sp3); }
@@ -335,4 +328,54 @@ tbody tr.flag-warn td { background: color-mix(in srgb, var(--wait-bg) 45%, var(-
 /* Very wide screens (2K, 4K): the content stays at a readable width in the middle */
 @media (min-width: 2200px) {
   .shell { max-width: 2200px; margin-inline: auto; width: 100%; }
+}
+
+/* ---- tables and text inside a dialog: the same spacing as everywhere else ---- */
+.dialog .tablewrap { margin: 0 0 var(--sp4); border: 1px solid var(--border); border-radius: var(--radius-s); }
+.dialog table { min-width: 100%; margin: 0; }
+.dialog td { padding: 0 var(--sp4); }
+.dialog tbody tr:last-child td { border-bottom: 0; }
+.dialog .cnote { padding: 0; margin: 0 0 var(--sp4); }
+.dialog .tally { width: 100%; margin: 0 0 var(--sp4); border: 1px solid var(--border); border-radius: var(--radius-s); overflow: hidden; }
+.dialog .tally th, .dialog .tally td { height: 40px; padding: 0 var(--sp4); border-bottom: 1px solid var(--border); background: var(--surface); }
+.dialog .tally th { position: static; color: var(--muted); font-weight: 400; font-size: var(--fs-body); }
+.dialog .tally td { text-align: right; white-space: normal; }
+.dialog .tally tr:last-child th, .dialog .tally tr:last-child td { border-bottom: 0; }
+.dialog .actions-row { display: flex; align-items: center; gap: var(--sp3); flex-wrap: wrap; margin: 0 0 var(--sp3); }
+.dialog .tablewrap + .actions-row, .dialog .tablewrap + p { margin-top: var(--sp4); }
+.datetimefield { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp2); }
+.editgrid .fld.span2 { grid-column: span 2; }
+input[aria-invalid="true"], input[aria-invalid="true"]:focus { border-color: var(--error); outline: 2px solid var(--error); }
+.fld .datefield { width: 100%; }
+
+/* ---- keyboard shortcuts help ---- */
+.keys { display: grid; grid-template-columns: auto 1fr; gap: var(--sp2) var(--sp4); margin: 0 0 var(--sp3); }
+.keys dt { white-space: nowrap; }
+.keys dd { margin: 0; color: var(--muted); }
+kbd { font: inherit; font-size: var(--fs-small); padding: 1px var(--sp2); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--radius-s); background: var(--surface-2); }
+
+/* ---- printing a person's pay explanation: only the dialog, black on white, on a page with margins ---- */
+@page { size: A4; margin: 16mm 14mm; }
+@media print {
+  /* Everything that is not the dialog or on the way to it takes no room, so the sheet is the dialog and nothing else. */
+  :is(#root, #root *):not(:has(.dialog)):not(.dialog):not(.dialog *) { display: none !important; }
+  html, body { background: #fff; height: auto; }
+  .shell { display: block; }
+  main { padding: 0; }
+  .overlay { position: static; display: block; padding: 0; background: none; }
+  .dialog { position: static; width: 100%; max-width: none; max-height: none; overflow: visible; border: 0; border-radius: 0; box-shadow: none; padding: 0; font-size: 11pt; }
+  .dialog, .dialog * { color: #000; background: transparent; box-shadow: none; }
+  .dialog h3 { font-size: 16pt; margin: 0 0 6mm; }
+  .dialog p { margin: 0 0 4mm; }
+  .dialog .tablewrap { max-height: none; overflow: visible; margin: 0 0 6mm; border: 0; }
+  .dialog table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+  .dialog th, .dialog td { position: static; height: auto; padding: 2mm 3mm; white-space: normal; border: 1px solid #888; }
+  .dialog th { font-weight: 600; background: #eee; }
+  .dialog td:not(:last-child), .dialog th { white-space: nowrap; }
+  .dialog th .plain { height: auto; padding: 0; }
+  .dialog tbody tr:last-child td { border-bottom: 1px solid #888; }
+  .dialog thead { display: table-header-group; }
+  .dialog tr { break-inside: avoid; }
+  .dialog .cnote { margin: 0 0 4mm; font-size: 10pt; }
+  .dialog .dlgact, .dialog .noprint { display: none; }
 }

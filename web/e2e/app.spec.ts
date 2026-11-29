@@ -178,7 +178,7 @@ test("rows can be edited, deleted by selection and removed with the last import"
   await expect(page.locator("tbody tr.fresh")).toHaveCount(10);
   await page.getByRole("button", { name: "Sửa" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Sửa dòng" });
-  await dialog.getByLabel("Kết thúc").fill("21:30");
+  await dialog.getByLabel("Kết thúc", { exact: true }).fill("21:30");
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(page.getByText("Đã lưu dòng.")).toBeVisible();
   await page.getByRole("button", { name: "Sửa" }).first().click();

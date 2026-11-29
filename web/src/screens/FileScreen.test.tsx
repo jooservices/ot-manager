@@ -474,8 +474,10 @@ describe("FileScreen with a file loaded", () => {
     await userEvent.type(form.getByLabelText("Kết thúc"), "21:30");
     await userEvent.clear(form.getByLabelText("Số phút đăng ký"));
     await userEvent.type(form.getByLabelText("Số phút đăng ký"), "210,5");
-    await userEvent.clear(form.getByLabelText("Ngày tạo"));
-    await userEvent.type(form.getByLabelText("Ngày tạo"), "01/08/2026 09:00");
+    await userEvent.clear(form.getByLabelText("Ngày tạo: ngày"));
+    await userEvent.type(form.getByLabelText("Ngày tạo: ngày"), "01082026");
+    await userEvent.clear(form.getByLabelText("Ngày tạo: giờ"));
+    await userEvent.type(form.getByLabelText("Ngày tạo: giờ"), "0900");
     await userEvent.click(form.getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(api.calls).toContain("PUT /api/data/ot/1"));
     const sent = (api.bodies.find((b) => b && (b as { cells?: unknown[] }).cells) as { cells: unknown[] }).cells;
@@ -486,6 +488,29 @@ describe("FileScreen with a file loaded", () => {
     expect(sent[0]).toBe(1);
     expect(sent[8]).toBe("");
     expect(await screen.findByText("Đã lưu dòng.")).toBeVisible();
+  });
+
+  it("refuses a time that does not exist and a number that is not one, and marks the boxes", async () => {
+    const api = stubApi({ ...rowsRoutes("ot"), "PUT /api/data/ot/1": {} });
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0] as HTMLElement);
+    const form = dialog();
+    await userEvent.clear(form.getByLabelText("Kết thúc"));
+    await userEvent.type(form.getByLabelText("Kết thúc"), "2500");
+    expect(form.getByLabelText("Kết thúc")).toHaveValue("25:00");
+    expect(form.getByLabelText("Kết thúc")).toBeInvalid();
+    await userEvent.clear(form.getByLabelText("Số phút đăng ký"));
+    await userEvent.type(form.getByLabelText("Số phút đăng ký"), "abc");
+    await userEvent.click(form.getByRole("button", { name: "Lưu" }));
+    expect(await form.findByText(/Giá trị chưa hợp lệ: Kết thúc, Số phút đăng ký/)).toBeVisible();
+    expect(api.calls).not.toContain("PUT /api/data/ot/1");
+    await userEvent.clear(form.getByLabelText("Kết thúc"));
+    await userEvent.type(form.getByLabelText("Kết thúc"), "2359");
+    await userEvent.clear(form.getByLabelText("Số phút đăng ký"));
+    await userEvent.type(form.getByLabelText("Số phút đăng ký"), "210");
+    await userEvent.click(form.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.calls).toContain("PUT /api/data/ot/1"));
   });
 
   it("offers the known choices for status and unit and the people already in the list", async () => {

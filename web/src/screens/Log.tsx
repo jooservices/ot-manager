@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Notice } from "../components/Dialog";
 import { Head, IconButton, Table } from "../components/Table";
+import { Icon } from "../icons";
 import { api } from "../lib/api";
+import { csvOf, saveText } from "../lib/csv";
 import { localDay, timestampText } from "../lib/format";
 import type { Col, Filter } from "../lib/tableLogic";
 import { useApp } from "../state/AppState";
@@ -48,7 +50,7 @@ export function Log() {
 
   const cols = useMemo<Col<LogEntry>[]>(() => [
     { label: "#", cls: "num", cell: (_e, n) => String(n) },
-    { label: "Thời điểm", sort: (e) => e.at, cell: (e) => timestampText(e.at) },
+    { label: "Thời điểm", sort: (e) => e.at, cell: (e) => timestampText(e.at, false) },
     { label: "Hành động", sort: (e) => nameOf(ACTIONS, e.action), cell: (e) => <span className={`chip ${CHIP[e.action] ?? "neutral"}`}>{nameOf(ACTIONS, e.action)}</span> },
     { label: "Đối tượng", sort: (e) => nameOf(ENTITIES, e.entity), cell: (e) => nameOf(ENTITIES, e.entity) },
     { label: "Nội dung", sort: (e) => e.summary, cell: (e) => e.summary },
@@ -60,11 +62,15 @@ export function Log() {
     { label: "Ngày", type: "date", get: (e) => localDay(e.at) },
   ], []);
 
+  const exportCsv = () => {
+    const head = ["Thời điểm", "Hành động", "Đối tượng", "Nội dung"];
+    saveText("nhat-ky.csv", csvOf([head, ...entries.map((e) => [timestampText(e.at), nameOf(ACTIONS, e.action), nameOf(ENTITIES, e.entity), e.summary])]));
+  };
   return (
     <>
       <Head title="Nhật ký" sub="Mọi lần nhập file, thêm, sửa, xóa, đặt lại và sao lưu, mới nhất ở trên." />
       <section className="card">
-        <Table id="nhat-ky" label="Nhật ký" cols={cols} rows={entries} rowKey={(e) => String(e.id)} text={(e) => `${e.summary} ${e.subject}`} filters={filters} />
+        <Table id="nhat-ky" label="Nhật ký" cols={cols} rows={entries} rowKey={(e) => String(e.id)} text={(e) => `${e.summary} ${e.subject}`} filters={filters} toolbar={<button className="btn" type="button" onClick={exportCsv}><Icon name="dl" />Xuất CSV</button>} />
       </section>
       {viewing && <Detail entry={viewing} onClose={() => setViewing(null)} />}
     </>

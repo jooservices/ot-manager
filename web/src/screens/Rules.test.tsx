@@ -30,6 +30,15 @@ describe("isDirty and validateRules", () => {
     expect(validateRules({ ...DEFAULT_RULES, dayCapHours: { ordinary: 25, rest: 12, holiday: 12 } })).toBe("Mốc OT mỗi ngày không được vượt quá 24 giờ.");
     expect(validateRules({ ...DEFAULT_RULES, yearCapHours: 30 })).toBe("Mốc năm phải lớn hơn hoặc bằng mốc tháng.");
   });
+  it("refuses values that cannot be right even when they are above zero", () => {
+    const coefficients = (first: number) => ({ ...DEFAULT_RULES.coefficients, ordinary: [first, 2.1, 2, 2] as [number, number, number, number] });
+    expect(validateRules({ ...DEFAULT_RULES, standardHours: 2700 })).toBe("Số giờ chuẩn mỗi tháng phải từ 1 đến 744 giờ (31 ngày × 24 giờ).");
+    expect(validateRules({ ...DEFAULT_RULES, coefficients: coefficients(0.5) })).toBe("Hệ số OT phải từ 1 đến 10.");
+    expect(validateRules({ ...DEFAULT_RULES, coefficients: coefficients(100) })).toBe("Hệ số OT phải từ 1 đến 10.");
+    expect(validateRules({ ...DEFAULT_RULES, monthCapHours: 6, yearCapHours: 60 })).toBe("Mốc OT mỗi tháng không được nhỏ hơn mốc mỗi ngày.");
+    expect(validateRules({ ...DEFAULT_RULES, monthCapHours: 400, yearCapHours: 400 })).toBe("Mốc OT mỗi tháng không được vượt quá 1,5 lần số giờ chuẩn.");
+    expect(validateRules({ ...DEFAULT_RULES, yearCapHours: 1000 })).toBe("Mốc OT mỗi năm không được vượt quá 12 lần mốc mỗi tháng.");
+  });
 });
 
 describe("Rules", () => {
@@ -38,7 +47,7 @@ describe("Rules", () => {
     await open();
     expect(screen.getByLabelText(/^Mỗi tháng/)).toHaveValue(40);
     expect(screen.getByLabelText(/^Mỗi ngày, ngày thường/)).toHaveValue(4);
-    expect(screen.getByLabelText("Ngày thường, cột 1")).toHaveValue(1.5);
+    expect(screen.getByLabelText("Ngày thường, cột 1")).toHaveValue("1,5");
     expect(screen.getByLabelText(/^Số giờ chuẩn/)).toHaveValue(200);
     expect(screen.getByRole("button", { name: "Lưu" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Hủy thay đổi" })).toBeDisabled();
@@ -62,7 +71,7 @@ describe("Rules", () => {
     await edit(/^Mỗi ngày, ngày lễ/, "11");
     await edit(/^Mỗi năm/, "150");
     await edit(/^Số giờ chuẩn/, "208");
-    await edit("Ngày thường, cột 1", "1.6");
+    await edit("Ngày thường, cột 1", "1,6");
     await edit("Ngày lễ, cột 4", "4");
     await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(api.calls).toContain("PUT /api/rules"));

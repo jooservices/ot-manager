@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Confirm, Dialog } from "../components/Dialog";
 import { ChangeNotice } from "../components/ChangeNotice";
+import { DateField } from "../components/DateField";
 import { RowActions } from "../components/RowActions";
 import { Head, Table } from "../components/Table";
 import { Icon } from "../icons";
@@ -46,8 +47,8 @@ function RangeDialog({ year, onClose }: { year: number; onClose: () => void }) {
   };
   return (
     <Dialog title="Thêm khoảng ngày lễ" onClose={onClose} onSubmit={submit}>
-      <label className="fld">Từ ngày<input type="date" name="a" value={a} onChange={(e) => setA(e.target.value)} /></label>
-      <label className="fld">Đến ngày<input type="date" name="b" value={b} onChange={(e) => setB(e.target.value)} /></label>
+      <label className="fld">Từ ngày<DateField name="a" label="Từ ngày" value={a} onChange={setA} /></label>
+      <label className="fld">Đến ngày<DateField name="b" label="Đến ngày" value={b} onChange={setB} /></label>
       <label className="fld">Tên ngày lễ<input name="n" value={name} onChange={(e) => setName(e.target.value)} /></label>
     </Dialog>
   );

@@ -4,6 +4,9 @@ export const TYPE_NAME: Record<string, string> = { ordinary: "Thường", rest: 
 export const BAND_NAME = ["0h–6h", "6h–22h", "22h–24h"];
 const TYPE_ORDER = ["ordinary", "rest", "holiday"];
 
+/** A pay coefficient with one decimal and a comma: 1,5 and 2,0. */
+export const coefText = (c: number): string => c.toLocaleString("vi-VN", { minimumFractionDigits: 1 });
+
 /** The hours of one kind of day and time band paid at one coefficient, and the money they earn. */
 export interface PayLine {
   type: string;

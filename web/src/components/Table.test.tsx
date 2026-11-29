@@ -40,8 +40,8 @@ describe("Table", () => {
   it("shows the first page and a totals row of all filtered rows", () => {
     show();
     expect(body()).toHaveLength(10);
-    expect(screen.getByText("1–10 / 30")).toBeVisible();
-    expect(screen.getByText("30 dòng")).toBeVisible();
+    expect(screen.getByText(/1–10 \/ 30 dòng/)).toBeVisible();
+    expect(screen.queryByText("30 dòng")).toBeNull();
     expect(screen.getByText("Tổng")).toBeVisible();
     expect(screen.getByText("4650")).toBeVisible();
   });
@@ -50,7 +50,7 @@ describe("Table", () => {
     show();
     await userEvent.type(screen.getByLabelText("Tìm trong Người"), "dang hoa");
     expect(body()).toHaveLength(1);
-    expect(screen.getByText("1 / 30 dòng")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng \(lọc từ 30\)/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
     expect(body()).toHaveLength(10);
   });
@@ -58,12 +58,12 @@ describe("Table", () => {
   it("filters by a select and by a date range", async () => {
     show();
     await userEvent.selectOptions(screen.getByLabelText("Phòng"), "Kho");
-    expect(screen.getByText("1–10 / 15")).toBeVisible();
-    await userEvent.type(screen.getByLabelText("Ngày từ"), "2026-07-05");
-    await userEvent.type(screen.getByLabelText("Ngày đến"), "2026-07-12");
-    expect(screen.getByText(/\/ 4$/)).toBeVisible();
+    expect(screen.getByText(/1–10 \/ 15 dòng/)).toBeVisible();
+    await userEvent.type(screen.getByLabelText("Ngày từ"), "05/07/2026");
+    await userEvent.type(screen.getByLabelText("Ngày đến"), "12/07/2026");
+    expect(screen.getByText(new RegExp("/ 4 dòng"))).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText("Phòng"), "");
-    expect(screen.getByText(/\/ 8$/)).toBeVisible();
+    expect(screen.getByText(new RegExp("/ 8 dòng"))).toBeVisible();
   });
 
   it("sorts ascending, descending and back, and shows the direction", async () => {
@@ -82,11 +82,11 @@ describe("Table", () => {
   it("pages and changes the page size", async () => {
     show();
     await userEvent.click(screen.getByRole("button", { name: "Trang sau" }));
-    expect(screen.getByText("11–20 / 30")).toBeVisible();
+    expect(screen.getByText(/11–20 \/ 30 dòng/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Trang trước" }));
-    expect(screen.getByText("1–10 / 30")).toBeVisible();
+    expect(screen.getByText(/1–10 \/ 30 dòng/)).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText("Số dòng mỗi trang"), "25");
-    expect(screen.getByText("1–25 / 30")).toBeVisible();
+    expect(screen.getByText(/1–25 \/ 30 dòng/)).toBeVisible();
   });
 
   it("chooses the columns and puts them back", async () => {
@@ -104,7 +104,7 @@ describe("Table", () => {
     expect(screen.getByRole("columnheader", { name: "Ghi chú" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Mặc định" }));
     expect(screen.queryByRole("columnheader", { name: "Ghi chú" })).toBeNull();
-    await userEvent.click(screen.getByText("30 dòng"));
+    await userEvent.click(document.body);
     expect(screen.queryByRole("group", { name: "Chọn cột hiển thị" })).toBeNull();
   });
 
@@ -121,7 +121,7 @@ describe("Table", () => {
   it("says when there is nothing and shows the toolbar", async () => {
     show({ rows: [], toolbar: <button type="button">Thêm</button> });
     expect(screen.getByText("Không có dòng nào.")).toBeVisible();
-    expect(screen.getByText("0–0 / 0")).toBeVisible();
+    expect(screen.getByText(/0–0 \/ 0 dòng/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Thêm" })).toBeVisible();
   });
 
@@ -141,7 +141,7 @@ describe("Table", () => {
     expect(screen.getAllByRole("row")[2]).not.toHaveClass("orphan");
   });
 
-  it("selects rows and every filtered row at once", async () => {
+  it("selects rows, the rows of the page, and then every filtered row", async () => {
     const onChange = vi.fn();
     const selected = new Set<string>(["1"]);
     show({ select: { selected, onChange } });
@@ -149,15 +149,30 @@ describe("Table", () => {
     expect(onChange).toHaveBeenLastCalledWith(new Set(["1", "2"]));
     await userEvent.click(screen.getByLabelText("Chọn dòng 1"));
     expect(onChange).toHaveBeenLastCalledWith(new Set());
-    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
-    expect(onChange.mock.lastCall?.[0].size).toBe(30);
+    await userEvent.click(screen.getByLabelText("Chọn các dòng trong trang"));
+    expect(onChange.mock.lastCall?.[0].size).toBe(10);
   });
 
-  it("unselects everything when every row is selected", async () => {
+  it("offers to select every filtered row once the page is selected, and to let go of them", async () => {
     const onChange = vi.fn();
-    show({ select: { selected: new Set(people.map((p) => String(p.id))), onChange } });
-    expect(screen.getByLabelText("Chọn tất cả")).toBeChecked();
-    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    const page = new Set(people.slice(0, 10).map((p) => String(p.id)));
+    const view = show({ select: { selected: page, onChange } });
+    expect(screen.getByText(/Đã chọn 10 dòng trong trang này/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Chọn tất cả 30 dòng đã lọc" }));
+    expect(onChange.mock.lastCall?.[0].size).toBe(30);
+    view.unmount();
+    const every = new Set(people.map((p) => String(p.id)));
+    show({ select: { selected: every, onChange } });
+    expect(screen.getByText(/Đã chọn tất cả 30 dòng đã lọc/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Bỏ chọn" }));
+    expect(onChange).toHaveBeenLastCalledWith(new Set());
+  });
+
+  it("unselects the page when every row of it is selected", async () => {
+    const onChange = vi.fn();
+    show({ select: { selected: new Set(people.slice(0, 10).map((p) => String(p.id))), onChange } });
+    expect(screen.getByLabelText("Chọn các dòng trong trang")).toBeChecked();
+    await userEvent.click(screen.getByLabelText("Chọn các dòng trong trang"));
     expect(onChange).toHaveBeenLastCalledWith(new Set());
   });
 });

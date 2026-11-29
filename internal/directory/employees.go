@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jooservices/ot-manager/internal/store"
+	"github.com/jooservices/ot-manager/internal/textfold"
 )
 
 // EmployeeStore is what the employee service needs from the repository.
@@ -44,14 +46,52 @@ func HourlyRate(e store.Employee, standardHours float64) float64 {
 // List returns every employee.
 func (s Employees) List(ctx context.Context) ([]store.Employee, error) { return s.st.Employees(ctx) }
 
+// Limits of what a person can be given.
+const (
+	maxNameLength = 100
+	maxSalary     = 1_000_000_000
+	maxHourly     = 10_000_000
+)
+
 func (in EmployeeInput) check() error {
-	if strings.TrimSpace(in.Name) == "" {
+	name := strings.TrimSpace(in.Name)
+	switch {
+	case name == "":
 		return ValidationError("Nhập họ và tên.")
-	}
-	if in.Salary < 0 || in.Hourly < 0 {
+	case utf8.RuneCountInString(name) > maxNameLength:
+		return ValidationError("Họ và tên không quá 100 ký tự.")
+	case in.Salary < 0 || in.Hourly < 0:
 		return ValidationError("Lương không được âm.")
+	case in.Salary > maxSalary:
+		return ValidationError("Lương tháng không quá 1.000.000.000 đ.")
+	case in.Hourly > maxHourly:
+		return ValidationError("Lương giờ không quá 10.000.000 đ.")
+	case in.Salary > 0 && in.Hourly > in.Salary:
+		return ValidationError("Lương giờ không được lớn hơn lương tháng.")
 	}
 	return nil
+}
+
+// unique refuses a name another person already has: the OT list finds people by name, so two people with one name
+// could not be told apart.
+func (s Employees) unique(ctx context.Context, id int64, name string) error {
+	all, err := s.st.Employees(ctx)
+	if err != nil {
+		return err
+	}
+	for _, e := range all {
+		if e.ID != id && textfold.Fold(e.Name) == textfold.Fold(strings.TrimSpace(name)) {
+			return ValidationError(fmt.Sprintf("Đã có nhân sự tên “%s”%s. Thêm ký hiệu để phân biệt, vì file Duyệt OT tìm người theo tên.", e.Name, codeNote(e.Code)))
+		}
+	}
+	return nil
+}
+
+func codeNote(code string) string {
+	if code == "" {
+		return ""
+	}
+	return " (" + code + ")"
 }
 
 // assign gives the employee a code from the department key and the next running number.
@@ -73,6 +113,9 @@ func (s Employees) Create(ctx context.Context, in EmployeeInput) (store.Employee
 	if err := in.check(); err != nil {
 		return store.Employee{}, err
 	}
+	if err := s.unique(ctx, 0, in.Name); err != nil {
+		return store.Employee{}, err
+	}
 	e := store.Employee{Name: strings.TrimSpace(in.Name), Salary: in.Salary, Hourly: in.Hourly, OldCodes: []string{}}
 	if in.DeptID != 0 {
 		if err := s.assign(ctx, &e, in.DeptID); err != nil {
@@ -87,6 +130,9 @@ func (s Employees) Create(ctx context.Context, in EmployeeInput) (store.Employee
 // Update changes a person. Moving to another department takes effect at once and issues a new code; the old code is kept.
 func (s Employees) Update(ctx context.Context, id int64, in EmployeeInput) (store.Employee, error) {
 	if err := in.check(); err != nil {
+		return store.Employee{}, err
+	}
+	if err := s.unique(ctx, id, in.Name); err != nil {
 		return store.Employee{}, err
 	}
 	e, err := s.st.Employee(ctx, id)

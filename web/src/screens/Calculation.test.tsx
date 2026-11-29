@@ -84,14 +84,14 @@ describe("Calculation summary", () => {
   it("filters the people and can be sorted by every column", async () => {
     await openSummary();
     await pick("Có OT", "no");
-    expect(screen.getByText("1–2 / 2")).toBeVisible();
+    expect(screen.getByText(/1–2 \/ 2 dòng/)).toBeVisible();
     await pick("Có OT", "yes");
     await pick("Có giờ chịu thuế", "yes");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await pick("Có giờ chịu thuế", "");
     await pick("Có OT", "");
     await pick("Phòng", "Phòng Bảo trì");
-    expect(screen.getByText("1–2 / 2")).toBeVisible();
+    expect(screen.getByText(/1–2 \/ 2 dòng/)).toBeVisible();
     await pick("Phòng", "");
     await exerciseTable("Tổng hợp theo người");
   });
@@ -155,41 +155,41 @@ describe("Calculation detail", () => {
 
   it("starts filtered by what the user came from", async () => {
     await openDetail({ kq: "nomatch" });
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
-    expect(screen.getByText("1–3 / 3")).toBeVisible();
+    expect(screen.getByText(/1–3 \/ 3 dòng/)).toBeVisible();
   });
 
   it("starts with late registrations or one person", async () => {
     await openDetail({ late: "1" });
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
   });
 
   it("filters by every criterion", async () => {
     await openDetail();
     await pick("Kết quả", "paid");
-    expect(screen.getByText("1–2 / 2")).toBeVisible();
+    expect(screen.getByText(/1–2 \/ 2 dòng/)).toBeVisible();
     await pick("Kết quả", "none");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await pick("Kết quả", "less");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await pick("Kết quả", "nomatch");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await pick("Kết quả", "");
     await pick("Loại ngày", "rest");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await pick("Loại ngày", "");
     await pick("Có giờ chịu thuế", "no");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await pick("Có giờ chịu thuế", "");
     await pick("Phòng", "Phòng Bảo trì");
-    expect(screen.getByText("1–2 / 2")).toBeVisible();
+    expect(screen.getByText(/1–2 \/ 2 dòng/)).toBeVisible();
     await pick("Phòng", "");
     await pick("Nhân sự", "2");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await pick("Nhân sự", "");
     await pick("Nộp đăng ký", "late");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
   });
 
   it("can be sorted by every column", async () => {
@@ -227,7 +227,7 @@ describe("Calculation detail", () => {
     stubApi({ "GET /api/calculation": { body: report() }, "POST /api/employees": { body: { id: 9, code: "" } } });
     renderScreen(<Calculation tab="tinh-ot-chi-tiet" initial={{}} />);
     await screen.findByRole("table", { name: "Chi tiết từng lần OT" });
-    await userEvent.click(screen.getByRole("button", { name: "Thêm nhân sự" }));
+    await userEvent.click(screen.getByRole("button", { name: "Thêm nhân sự Người Lạ" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Thêm nhân sự" }));
     expect(dialog.getByLabelText("Họ và Tên")).toHaveValue("Người Lạ");
     await userEvent.click(dialog.getByRole("button", { name: "Hủy" }));

@@ -358,3 +358,40 @@ func TestACorruptOfferIsAnError(t *testing.T) {
 	testkit.NoError(t, e.st.AddRows(ctx, store.KindOvertime, "b", nil, map[int64]string{id: "nope"}))
 	testkit.Eq(t, "decode", e.status("GET", "/api/data/ot", nil), http.StatusInternalServerError)
 }
+
+func TestRowsCanBeRemovedBySelectionOrByTheLastImport(t *testing.T) {
+	e := newEnv(t)
+	decode[importResult](t, e.call("POST", "/api/files/ot", upload("a.xls", otRow("An"))))
+	decode[importResult](t, e.call("POST", "/api/files/ot", upload("b.xls", otRow("Bình"), otRow("Chi"))))
+	rows := decode[fileRows](t, e.call("GET", "/api/data/ot", nil))
+	testkit.Eq(t, "shape", [3]int{len(rows.IDs), len(rows.BatchIDs), len(rows.Batches)}, [3]int{3, 3, 2})
+	testkit.Eq(t, "the batches", [2]any{rows.Batches[1].Name, rows.Batches[1].Rows}, [2]any{"b.xls", 2})
+	testkit.Eq(t, "each row knows its import", rows.BatchIDs[2], rows.Batches[1].ID)
+	undone := decode[map[string]int](t, e.call("POST", "/api/data/ot/undo", nil))
+	testkit.Eq(t, "undone", undone["deleted"], 2)
+	testkit.Eq(t, "bad kind", e.status("POST", "/api/data/zzz/undo", nil), http.StatusNotFound)
+	rows = decode[fileRows](t, e.call("GET", "/api/data/ot", nil))
+	deleted := decode[map[string]int](t, e.call("DELETE", "/api/data/ot/rows", deleteInput{IDs: rows.IDs}))
+	testkit.Eq(t, "selected", deleted["deleted"], 1)
+	testkit.Eq(t, "nothing selected", e.status("DELETE", "/api/data/ot/rows", deleteInput{}), http.StatusBadRequest)
+	testkit.Eq(t, "bad body", e.status("DELETE", "/api/data/ot/rows", "x"), http.StatusBadRequest)
+	testkit.Eq(t, "bad kind for rows", e.status("DELETE", "/api/data/zzz/rows", deleteInput{IDs: []int64{1}}), http.StatusNotFound)
+	testkit.Eq(t, "nothing left to undo", e.status("POST", "/api/data/ot/undo", nil), http.StatusBadRequest)
+	e.f.fail["batches"] = 1
+	testkit.Eq(t, "batches unreadable", e.status("GET", "/api/data/ot", nil), http.StatusInternalServerError)
+}
+
+func TestARowCanBeEditedFromThePage(t *testing.T) {
+	e := newEnv(t)
+	decode[importResult](t, e.call("POST", "/api/files/ot", upload("a.xls", otRow("An"))))
+	rows := decode[fileRows](t, e.call("GET", "/api/data/ot", nil))
+	id := strconv.FormatInt(rows.IDs[0], 10)
+	cells := otRow("An")
+	cells[fileimport.OTEnd] = 0.9
+	testkit.Eq(t, "edited", e.status("PUT", "/api/data/ot/"+id, editInput{Cells: cells}), http.StatusNoContent)
+	cells[fileimport.OTStart] = "x"
+	testkit.Eq(t, "refused", e.status("PUT", "/api/data/ot/"+id, editInput{Cells: cells}), http.StatusBadRequest)
+	testkit.Eq(t, "bad body", e.status("PUT", "/api/data/ot/"+id, "x"), http.StatusBadRequest)
+	testkit.Eq(t, "bad id", e.status("PUT", "/api/data/ot/x", editInput{}), http.StatusNotFound)
+	testkit.Eq(t, "bad kind", e.status("PUT", "/api/data/zzz/1", editInput{}), http.StatusNotFound)
+}

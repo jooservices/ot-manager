@@ -21,8 +21,6 @@ describe("Departments", () => {
     stubApi();
     await open();
     expect(screen.getByText("BTR", { selector: "b" })).toBeVisible();
-    expect(screen.getByText("Thứ Hai đến thứ Bảy")).toBeVisible();
-    expect(screen.getByText("Thứ Hai đến thứ Sáu, Chủ nhật")).toBeVisible();
     expect(screen.getByText("Còn 2 nhân sự")).toBeVisible();
     expect(screen.getAllByRole("button", { name: "Xóa" })[0]).toBeDisabled();
   });
@@ -34,9 +32,7 @@ describe("Departments", () => {
     ];
     stubApi({ "GET /api/bootstrap": { body: boot({ departments: depts }) } });
     renderScreen(<Departments />);
-    expect(await screen.findByText("Thứ Hai đến thứ Sáu")).toBeVisible();
-    expect(screen.getByText("Cả tuần")).toBeVisible();
-    expect(screen.getByText("Không có")).toBeVisible();
+    expect(await screen.findByText("Không có")).toBeVisible();
   });
 
   it("goes to the people of a department", async () => {
@@ -50,16 +46,16 @@ describe("Departments", () => {
     stubApi();
     await open();
     await userEvent.selectOptions(screen.getByLabelText("Ngày nghỉ"), "sat");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText("Ngày nghỉ"), "sun");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText("Ngày nghỉ"), "none");
-    expect(screen.getByText("0–0 / 0")).toBeVisible();
+    expect(screen.getByText(/0–0 \/ 0 dòng/)).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText("Ngày nghỉ"), "");
     await userEvent.selectOptions(screen.getByLabelText("Nhân sự"), "has");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText("Nhân sự"), "empty");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
   });
 
   it("can be sorted by every column", async () => {
@@ -162,7 +158,7 @@ describe("Departments", () => {
   it("selects every department, deletes the empty ones and keeps those with people", async () => {
     const api = stubApi({ "DELETE /api/departments/2": {} });
     await open();
-    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    await userEvent.click(screen.getByLabelText("Chọn các dòng trong trang"));
     await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (2)" }));
     expect(dialog().getByText(/Phòng còn nhân sự sẽ được giữ lại/)).toBeVisible();
     await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
@@ -176,7 +172,7 @@ describe("Departments", () => {
     stubApi({ "GET /api/bootstrap": { body: boot({ departments: empty }) }, "DELETE /api/departments/1": {}, "DELETE /api/departments/2": {} });
     renderScreen(<Departments />);
     await screen.findByText("Phòng Bảo trì");
-    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    await userEvent.click(screen.getByLabelText("Chọn các dòng trong trang"));
     await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (2)" }));
     await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
     expect(await screen.findByText("Đã xóa 2 phòng.")).toBeVisible();

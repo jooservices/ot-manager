@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ChangeNotice } from "../components/ChangeNotice";
+import { DecimalInput } from "../components/DecimalInput";
 import { Head } from "../components/Table";
+import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { useApp, useData } from "../state/AppState";
 import type { Settings } from "../types";
@@ -23,6 +25,11 @@ export function validateRules(d: Settings): string {
   if (numbers.some((x) => !Number.isFinite(x) || x <= 0)) return "Mọi giá trị phải là số lớn hơn 0.";
   if (caps.some((x) => x > 24)) return "Mốc OT mỗi ngày không được vượt quá 24 giờ.";
   if (d.yearCapHours < d.monthCapHours) return "Mốc năm phải lớn hơn hoặc bằng mốc tháng.";
+  if (d.standardHours > 744) return "Số giờ chuẩn mỗi tháng phải từ 1 đến 744 giờ (31 ngày × 24 giờ).";
+  if ([...d.coefficients.ordinary, ...d.coefficients.rest, ...d.coefficients.holiday].some((c) => c < 1 || c > 10)) return "Hệ số OT phải từ 1 đến 10.";
+  if (d.monthCapHours < Math.max(...caps)) return "Mốc OT mỗi tháng không được nhỏ hơn mốc mỗi ngày.";
+  if (d.monthCapHours > d.standardHours * 1.5) return "Mốc OT mỗi tháng không được vượt quá 1,5 lần số giờ chuẩn.";
+  if (d.yearCapHours > d.monthCapHours * 12) return "Mốc OT mỗi năm không được vượt quá 12 lần mốc mỗi tháng.";
   return "";
 }
 
@@ -99,7 +106,7 @@ export function Rules({ onDirty }: { onDirty: (dirty: boolean) => void }) {
                   <td>{label}</td>
                   {[0, 1, 2, 3].map((i) => (
                     <td key={i}>
-                      <input className="cellin sm" type="number" step={0.1} min={0.1} aria-label={`${label}, cột ${i + 1}`} value={shown(draft.coefficients[k][i] as number)} onChange={(e) => setCoef(k, i, read(e.target.value))} />
+                      <DecimalInput className="cellin sm" label={`${label}, cột ${i + 1}`} value={draft.coefficients[k][i] as number} onChange={(n) => setCoef(k, i, n)} />
                     </td>
                   ))}
                 </tr>
@@ -118,9 +125,9 @@ export function Rules({ onDirty }: { onDirty: (dirty: boolean) => void }) {
       </section>
       {error && <p className="err" role="alert">{error}</p>}
       <div className="actions">
-        <button className="btn" type="button" onClick={() => { setDraft(DEFAULT_RULES); setError(""); app.say("Đã đưa về giá trị mặc định. Bấm Lưu để áp dụng."); }}>Khôi phục mặc định</button>
-        <button className="btn" type="button" disabled={!dirty} onClick={() => { setDraft(saved); setError(""); }}>Hủy thay đổi</button>
-        <button className="btn primary" type="button" disabled={!dirty} onClick={() => void save()}>Lưu</button>
+        <button className="btn" type="button" onClick={() => { setDraft(DEFAULT_RULES); setError(""); app.say("Đã đưa về giá trị mặc định. Bấm Lưu để áp dụng."); }}><Icon name="refresh" />Khôi phục mặc định</button>
+        <button className="btn" type="button" disabled={!dirty} onClick={() => { setDraft(saved); setError(""); }}><Icon name="undo" />Hủy thay đổi</button>
+        <button className="btn primary" type="button" disabled={!dirty} onClick={() => void save()}><Icon name="save" />Lưu</button>
       </div>
     </>
   );

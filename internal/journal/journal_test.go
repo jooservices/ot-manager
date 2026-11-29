@@ -202,3 +202,26 @@ func TestNothingIsLoggedWhenSettlingFails(t *testing.T) {
 	testkit.Fails(t, "update", s.UpdateRow(ctx, store.KindOvertime, store.Row{ID: 1}))
 	testkit.Fails(t, "keep", s.ClearConflict(ctx, store.KindOvertime, 1))
 }
+
+func TestRemovingRowsAndImportsIsLogged(t *testing.T) {
+	s := open(t)
+	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "a.xls", []store.Row{{Month: 1, Data: "[1]"}}, nil))
+	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "b.xls", []store.Row{{Month: 1, Data: "[2]"}, {Month: 1, Data: "[3]"}}, nil))
+	batches := testkit.Must(s.Batches(ctx, store.KindOvertime)).At(t)
+	n := testkit.Must(s.DeleteBatch(ctx, store.KindOvertime, batches[1].ID)).At(t)
+	e, _ := last(t, s)
+	testkit.Eq(t, "batch", [2]any{n, e.Summary}, [2]any{2, "Xóa lần nhập file “b.xls” khỏi Duyệt OT: 2 dòng."})
+	id := testkit.Must(s.Rows(ctx, store.KindOvertime, 0)).At(t)[0].ID
+	n = testkit.Must(s.DeleteRows(ctx, store.KindOvertime, []int64{id})).At(t)
+	e, _ = last(t, s)
+	testkit.Eq(t, "rows", [2]any{n, e.Summary}, [2]any{1, "Xóa 1 dòng đã chọn của Duyệt OT."})
+	_, err := s.DeleteBatch(ctx, store.KindOvertime, 999)
+	testkit.NoError(t, err)
+	e, _ = last(t, s)
+	testkit.Eq(t, "unknown batch", e.Subject, "")
+	c := closed(t)
+	_, err = c.DeleteRows(ctx, store.KindOvertime, []int64{1})
+	testkit.Fails(t, "rows", err)
+	_, err = c.DeleteBatch(ctx, store.KindOvertime, 1)
+	testkit.Fails(t, "batch", err)
+}

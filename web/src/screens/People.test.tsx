@@ -40,17 +40,17 @@ describe("People", () => {
   it("starts filtered when another screen sent the user here", async () => {
     stubApi();
     await open({ salary: "none" }, "Chưa Phòng");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
   });
 
   it("filters by department and by pay", async () => {
     stubApi();
     await open({ dept: "1" });
-    expect(screen.getByText("1–2 / 2")).toBeVisible();
+    expect(screen.getByText(/1–2 \/ 2 dòng/)).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText("Phòng"), "none");
-    expect(screen.getByText("1–1 / 1")).toBeVisible();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText("Lương"), "has");
-    expect(screen.getByText("0–0 / 0")).toBeVisible();
+    expect(screen.getByText(/0–0 \/ 0 dòng/)).toBeVisible();
   });
 
   it("goes to the calculation of a person from the name", async () => {
@@ -182,7 +182,7 @@ describe("adding and editing a person", () => {
     await open();
     await userEvent.click(screen.getAllByRole("button", { name: "Sửa" })[1] as HTMLElement);
     expect(dialog().getByText(/Mã cũ: OLD002/)).toBeVisible();
-    expect(dialog().getByLabelText(/^Lương giờ/)).toHaveValue(80000);
+    expect(dialog().getByLabelText(/^Lương giờ/)).toHaveValue("80.000");
     await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
     expect(await screen.findByText("Đã lưu Trần Minh Duy.")).toBeVisible();
   });
@@ -238,7 +238,7 @@ describe("deleting people", () => {
   it("selects every person and deletes them, counting those that could not be deleted", async () => {
     const api = stubApi({ "DELETE /api/employees/1": {}, "DELETE /api/employees/2": { status: 409, body: { error: "x" } }, "DELETE /api/employees/3": {} });
     await open();
-    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    await userEvent.click(screen.getByLabelText("Chọn các dòng trong trang"));
     await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (3)" }));
     expect(dialog().getByText(/Xóa hẳn 3 nhân sự đã chọn/)).toBeVisible();
     await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
@@ -250,7 +250,7 @@ describe("deleting people", () => {
   it("says how many people were deleted", async () => {
     stubApi({ "DELETE /api/employees/1": {}, "DELETE /api/employees/2": {}, "DELETE /api/employees/3": {} });
     await open();
-    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    await userEvent.click(screen.getByLabelText("Chọn các dòng trong trang"));
     await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (3)" }));
     await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
     expect(await screen.findByText("Đã xóa 3 nhân sự.")).toBeVisible();

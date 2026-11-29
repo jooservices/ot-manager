@@ -72,12 +72,54 @@ func (q *Queries) CountOtRows(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const deleteAttendanceRowByID = `-- name: DeleteAttendanceRowByID :execrows
+DELETE FROM attendance_rows WHERE id = ?
+`
+
+func (q *Queries) DeleteAttendanceRowByID(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAttendanceRowByID, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteAttendanceRows = `-- name: DeleteAttendanceRows :exec
 DELETE FROM attendance_rows
 `
 
 func (q *Queries) DeleteAttendanceRows(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, deleteAttendanceRows)
+	return err
+}
+
+const deleteAttendanceRowsOfBatch = `-- name: DeleteAttendanceRowsOfBatch :execrows
+DELETE FROM attendance_rows WHERE batch_id = ?
+`
+
+func (q *Queries) DeleteAttendanceRowsOfBatch(ctx context.Context, batchID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAttendanceRowsOfBatch, batchID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteBatchRecord = `-- name: DeleteBatchRecord :exec
+DELETE FROM import_batches WHERE id = ?
+`
+
+func (q *Queries) DeleteBatchRecord(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteBatchRecord, id)
+	return err
+}
+
+const deleteBatches = `-- name: DeleteBatches :exec
+DELETE FROM import_batches WHERE kind = ?
+`
+
+func (q *Queries) DeleteBatches(ctx context.Context, kind string) error {
+	_, err := q.db.ExecContext(ctx, deleteBatches, kind)
 	return err
 }
 
@@ -126,6 +168,18 @@ func (q *Queries) DeleteHoliday(ctx context.Context, day string) (int64, error) 
 	return result.RowsAffected()
 }
 
+const deleteOtRowByID = `-- name: DeleteOtRowByID :execrows
+DELETE FROM ot_rows WHERE id = ?
+`
+
+func (q *Queries) DeleteOtRowByID(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOtRowByID, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteOtRows = `-- name: DeleteOtRows :exec
 DELETE FROM ot_rows
 `
@@ -135,8 +189,56 @@ func (q *Queries) DeleteOtRows(ctx context.Context) error {
 	return err
 }
 
+const deleteOtRowsOfBatch = `-- name: DeleteOtRowsOfBatch :execrows
+DELETE FROM ot_rows WHERE batch_id = ?
+`
+
+func (q *Queries) DeleteOtRowsOfBatch(ctx context.Context, batchID int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOtRowsOfBatch, batchID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const forgetAttendanceBatchesIfEmpty = `-- name: ForgetAttendanceBatchesIfEmpty :exec
+DELETE FROM import_batches WHERE kind = 'bcc' AND NOT EXISTS (SELECT 1 FROM attendance_rows)
+`
+
+func (q *Queries) ForgetAttendanceBatchesIfEmpty(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetAttendanceBatchesIfEmpty)
+	return err
+}
+
+const forgetAttendanceFileIfEmpty = `-- name: ForgetAttendanceFileIfEmpty :exec
+DELETE FROM files WHERE kind = 'bcc' AND NOT EXISTS (SELECT 1 FROM attendance_rows)
+`
+
+func (q *Queries) ForgetAttendanceFileIfEmpty(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetAttendanceFileIfEmpty)
+	return err
+}
+
+const forgetOtBatchesIfEmpty = `-- name: ForgetOtBatchesIfEmpty :exec
+DELETE FROM import_batches WHERE kind = 'ot' AND NOT EXISTS (SELECT 1 FROM ot_rows)
+`
+
+func (q *Queries) ForgetOtBatchesIfEmpty(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetOtBatchesIfEmpty)
+	return err
+}
+
+const forgetOtFileIfEmpty = `-- name: ForgetOtFileIfEmpty :exec
+DELETE FROM files WHERE kind = 'ot' AND NOT EXISTS (SELECT 1 FROM ot_rows)
+`
+
+func (q *Queries) ForgetOtFileIfEmpty(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetOtFileIfEmpty)
+	return err
+}
+
 const getAttendanceRow = `-- name: GetAttendanceRow :one
-SELECT id, month, data, conflict FROM attendance_rows WHERE id = ?
+SELECT id, month, data, conflict, batch_id FROM attendance_rows WHERE id = ?
 `
 
 func (q *Queries) GetAttendanceRow(ctx context.Context, id int64) (AttendanceRow, error) {
@@ -147,6 +249,7 @@ func (q *Queries) GetAttendanceRow(ctx context.Context, id int64) (AttendanceRow
 		&i.Month,
 		&i.Data,
 		&i.Conflict,
+		&i.BatchID,
 	)
 	return i, err
 }
@@ -200,7 +303,7 @@ func (q *Queries) GetFile(ctx context.Context, kind string) (File, error) {
 }
 
 const getOtRow = `-- name: GetOtRow :one
-SELECT id, month, data, conflict FROM ot_rows WHERE id = ?
+SELECT id, month, data, conflict, batch_id FROM ot_rows WHERE id = ?
 `
 
 func (q *Queries) GetOtRow(ctx context.Context, id int64) (OtRow, error) {
@@ -211,6 +314,7 @@ func (q *Queries) GetOtRow(ctx context.Context, id int64) (OtRow, error) {
 		&i.Month,
 		&i.Data,
 		&i.Conflict,
+		&i.BatchID,
 	)
 	return i, err
 }
@@ -227,17 +331,35 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
 }
 
 const insertAttendanceRow = `-- name: InsertAttendanceRow :exec
-INSERT INTO attendance_rows (month, data) VALUES (?, ?)
+INSERT INTO attendance_rows (month, data, batch_id) VALUES (?, ?, ?)
 `
 
 type InsertAttendanceRowParams struct {
-	Month int64
-	Data  string
+	Month   int64
+	Data    string
+	BatchID int64
 }
 
 func (q *Queries) InsertAttendanceRow(ctx context.Context, arg InsertAttendanceRowParams) error {
-	_, err := q.db.ExecContext(ctx, insertAttendanceRow, arg.Month, arg.Data)
+	_, err := q.db.ExecContext(ctx, insertAttendanceRow, arg.Month, arg.Data, arg.BatchID)
 	return err
+}
+
+const insertBatch = `-- name: InsertBatch :one
+INSERT INTO import_batches (kind, name, at) VALUES (?, ?, ?) RETURNING id
+`
+
+type InsertBatchParams struct {
+	Kind string
+	Name string
+	At   string
+}
+
+func (q *Queries) InsertBatch(ctx context.Context, arg InsertBatchParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertBatch, arg.Kind, arg.Name, arg.At)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertDepartment = `-- name: InsertDepartment :one
@@ -316,21 +438,61 @@ func (q *Queries) InsertLog(ctx context.Context, arg InsertLogParams) error {
 }
 
 const insertOtRow = `-- name: InsertOtRow :exec
-INSERT INTO ot_rows (month, data) VALUES (?, ?)
+INSERT INTO ot_rows (month, data, batch_id) VALUES (?, ?, ?)
 `
 
 type InsertOtRowParams struct {
-	Month int64
-	Data  string
+	Month   int64
+	Data    string
+	BatchID int64
 }
 
 func (q *Queries) InsertOtRow(ctx context.Context, arg InsertOtRowParams) error {
-	_, err := q.db.ExecContext(ctx, insertOtRow, arg.Month, arg.Data)
+	_, err := q.db.ExecContext(ctx, insertOtRow, arg.Month, arg.Data, arg.BatchID)
 	return err
 }
 
+const listAttendanceBatches = `-- name: ListAttendanceBatches :many
+SELECT b.id, b.name, b.at, COUNT(r.id) AS row_count FROM import_batches b JOIN attendance_rows r ON r.batch_id = b.id WHERE b.kind = 'bcc' GROUP BY b.id ORDER BY b.id
+`
+
+type ListAttendanceBatchesRow struct {
+	ID       int64
+	Name     string
+	At       string
+	RowCount int64
+}
+
+func (q *Queries) ListAttendanceBatches(ctx context.Context) ([]ListAttendanceBatchesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAttendanceBatches)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAttendanceBatchesRow
+	for rows.Next() {
+		var i ListAttendanceBatchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.At,
+			&i.RowCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAttendanceRows = `-- name: ListAttendanceRows :many
-SELECT id, month, data, conflict FROM attendance_rows ORDER BY id
+SELECT id, month, data, conflict, batch_id FROM attendance_rows ORDER BY id
 `
 
 func (q *Queries) ListAttendanceRows(ctx context.Context) ([]AttendanceRow, error) {
@@ -347,6 +509,7 @@ func (q *Queries) ListAttendanceRows(ctx context.Context) ([]AttendanceRow, erro
 			&i.Month,
 			&i.Data,
 			&i.Conflict,
+			&i.BatchID,
 		); err != nil {
 			return nil, err
 		}
@@ -362,7 +525,7 @@ func (q *Queries) ListAttendanceRows(ctx context.Context) ([]AttendanceRow, erro
 }
 
 const listAttendanceRowsByMonth = `-- name: ListAttendanceRowsByMonth :many
-SELECT id, month, data, conflict FROM attendance_rows WHERE month = ? ORDER BY id
+SELECT id, month, data, conflict, batch_id FROM attendance_rows WHERE month = ? ORDER BY id
 `
 
 func (q *Queries) ListAttendanceRowsByMonth(ctx context.Context, month int64) ([]AttendanceRow, error) {
@@ -379,6 +542,7 @@ func (q *Queries) ListAttendanceRowsByMonth(ctx context.Context, month int64) ([
 			&i.Month,
 			&i.Data,
 			&i.Conflict,
+			&i.BatchID,
 		); err != nil {
 			return nil, err
 		}
@@ -551,8 +715,47 @@ func (q *Queries) ListMonths(ctx context.Context) ([]int64, error) {
 	return items, nil
 }
 
+const listOtBatches = `-- name: ListOtBatches :many
+SELECT b.id, b.name, b.at, COUNT(r.id) AS row_count FROM import_batches b JOIN ot_rows r ON r.batch_id = b.id WHERE b.kind = 'ot' GROUP BY b.id ORDER BY b.id
+`
+
+type ListOtBatchesRow struct {
+	ID       int64
+	Name     string
+	At       string
+	RowCount int64
+}
+
+func (q *Queries) ListOtBatches(ctx context.Context) ([]ListOtBatchesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOtBatches)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOtBatchesRow
+	for rows.Next() {
+		var i ListOtBatchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.At,
+			&i.RowCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOtRows = `-- name: ListOtRows :many
-SELECT id, month, data, conflict FROM ot_rows ORDER BY id
+SELECT id, month, data, conflict, batch_id FROM ot_rows ORDER BY id
 `
 
 func (q *Queries) ListOtRows(ctx context.Context) ([]OtRow, error) {
@@ -569,6 +772,7 @@ func (q *Queries) ListOtRows(ctx context.Context) ([]OtRow, error) {
 			&i.Month,
 			&i.Data,
 			&i.Conflict,
+			&i.BatchID,
 		); err != nil {
 			return nil, err
 		}
@@ -584,7 +788,7 @@ func (q *Queries) ListOtRows(ctx context.Context) ([]OtRow, error) {
 }
 
 const listOtRowsByMonth = `-- name: ListOtRowsByMonth :many
-SELECT id, month, data, conflict FROM ot_rows WHERE month = ? ORDER BY id
+SELECT id, month, data, conflict, batch_id FROM ot_rows WHERE month = ? ORDER BY id
 `
 
 func (q *Queries) ListOtRowsByMonth(ctx context.Context, month int64) ([]OtRow, error) {
@@ -601,6 +805,7 @@ func (q *Queries) ListOtRowsByMonth(ctx context.Context, month int64) ([]OtRow, 
 			&i.Month,
 			&i.Data,
 			&i.Conflict,
+			&i.BatchID,
 		); err != nil {
 			return nil, err
 		}

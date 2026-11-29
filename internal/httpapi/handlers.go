@@ -245,8 +245,21 @@ type rowConflict struct {
 	Offered []any `json:"offered"`
 }
 
+// batchInfo is one import that still has rows.
+type batchInfo struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	At   string `json:"at"`
+	Rows int    `json:"rows"`
+}
+
+// fileRows is a stored file as the screens show it: the cells of the rows, which stored row and which import each
+// came from, the imports, and the rows a later import offered other content for.
 type fileRows struct {
 	Rows      [][]any       `json:"rows"`
+	IDs       []int64       `json:"ids"`
+	BatchIDs  []int64       `json:"batchIds"`
+	Batches   []batchInfo   `json:"batches"`
 	Conflicts []rowConflict `json:"conflicts"`
 }
 
@@ -268,7 +281,67 @@ func (a *api) fileRows(r *http.Request) (any, error) {
 		return nil, err
 	}
 	conflicts, err := conflictsOf(rows)
-	return fileRows{Rows: cells, Conflicts: conflicts}, err
+	if err != nil {
+		return nil, err
+	}
+	batches, err := a.Data.Batches(r.Context(), kind)
+	out := fileRows{Rows: cells, IDs: make([]int64, len(rows)), BatchIDs: make([]int64, len(rows)), Batches: make([]batchInfo, len(batches)), Conflicts: conflicts}
+	for i, row := range rows {
+		out.IDs[i], out.BatchIDs[i] = row.ID, row.BatchID
+	}
+	for i, b := range batches {
+		out.Batches[i] = batchInfo{ID: b.ID, Name: b.Name, At: b.At, Rows: b.Rows}
+	}
+	return out, err
+}
+
+type editInput struct {
+	Cells []any `json:"cells"`
+}
+
+// editRow replaces the cells of one stored row.
+func (a *api) editRow(r *http.Request) (any, error) {
+	kind, err := kindOf(r)
+	if err != nil {
+		return nil, err
+	}
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	in, err := body[editInput](r)
+	if err != nil {
+		return nil, err
+	}
+	return nil, a.Importer.EditRow(r.Context(), kind, id, in.Cells)
+}
+
+type deleteInput struct {
+	IDs []int64 `json:"ids"`
+}
+
+// deleteRows removes the rows the person selected.
+func (a *api) deleteRows(r *http.Request) (any, error) {
+	kind, err := kindOf(r)
+	if err != nil {
+		return nil, err
+	}
+	in, err := body[deleteInput](r)
+	if err != nil {
+		return nil, err
+	}
+	n, err := a.Importer.DeleteRows(r.Context(), kind, in.IDs)
+	return map[string]int{"deleted": n}, err
+}
+
+// undoImport removes the rows the latest import added.
+func (a *api) undoImport(r *http.Request) (any, error) {
+	kind, err := kindOf(r)
+	if err != nil {
+		return nil, err
+	}
+	n, err := a.Importer.UndoLast(r.Context(), kind)
+	return map[string]int{"deleted": n}, err
 }
 
 type resolveInput struct {

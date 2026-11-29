@@ -3,6 +3,7 @@ package directory
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jooservices/ot-manager/internal/store"
@@ -432,5 +433,42 @@ func TestEnsureNamedReportsFailures(t *testing.T) {
 	created, err := NewDepartments(open(t)).EnsureNamed(ctx, []string{"Kế toán", "An"})
 	if err == nil || len(created) != 1 {
 		t.Errorf("a name that cannot get a key must stop the run after the ones already added: %v %v", created, err)
+	}
+}
+
+func TestEmployeeLimitsAndDuplicateNames(t *testing.T) {
+	f := newStaff(t)
+	a := f.hire(t, "Đặng Thu Hoa", f.abc.ID)
+	for name, in := range map[string]EmployeeInput{
+		"long name":        {Name: strings.Repeat("x", 101)},
+		"huge salary":      {Name: "x", Salary: 1_000_000_001},
+		"huge hourly":      {Name: "x", Hourly: 10_000_001},
+		"hourly > salary":  {Name: "x", Salary: 1_000_000, Hourly: 1_000_001},
+		"same name":        {Name: "ĐẶNG THU HOA"},
+		"same name, other": {Name: "  dang thu hoa "},
+	} {
+		_, err := f.svc.Create(ctx, in)
+		wantValidation(t, name, err)
+	}
+	_, err := f.svc.Create(ctx, EmployeeInput{Name: "Bình", Salary: 1_000_000, Hourly: 1_000_000})
+	if err != nil {
+		t.Errorf("an hourly pay equal to the salary is allowed: %v", err)
+	}
+	if _, err := f.svc.Update(ctx, a.ID, EmployeeInput{Name: "Đặng Thu Hoa", DeptID: f.abc.ID}); err != nil {
+		t.Errorf("a person may keep their own name: %v", err)
+	}
+	_, err = f.svc.Update(ctx, a.ID, EmployeeInput{Name: "Bình", DeptID: f.abc.ID})
+	wantValidation(t, "taking another person's name", err)
+	if msg := err.Error(); !strings.Contains(msg, "Bình") {
+		t.Errorf("message = %q", msg)
+	}
+	f.hire(t, "Chi", 0)
+	_, err = f.svc.Create(ctx, EmployeeInput{Name: "Chi"})
+	if msg := err.Error(); strings.Contains(msg, "(") {
+		t.Errorf("a person without a code is named without one: %q", msg)
+	}
+	dead := NewEmployees(closed(t))
+	if _, err := dead.Create(ctx, EmployeeInput{Name: "x"}); err == nil || IsValidation(err) {
+		t.Errorf("an unreadable list is reported as it is: %v", err)
 	}
 }

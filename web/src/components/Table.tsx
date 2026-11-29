@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "../icons";
+import { DateField } from "./DateField";
 import {
   type Col, type DateRange, type Filter, type FilterValues, filterActive, filterRows, isDateFilter, nextSort, pageCount, pageRows, searchRows, sortRows, tableState,
 } from "../lib/tableLogic";
@@ -7,7 +8,9 @@ import {
 /** True for what has its own click inside a row: a button, a link or a form control. */
 const isControl = (target: EventTarget): boolean => target instanceof Element && target.closest("button, a, input, select, label") !== null;
 
-export const PAGE_SIZES = [10, 25, 50] as const;
+/** "All rows on one page". */
+export const PAGE_ALL = 1_000_000;
+export const PAGE_SIZES = [10, 25, 50, 100, 200, PAGE_ALL] as const;
 
 export interface Selection {
   selected: ReadonlySet<string>;
@@ -75,8 +78,14 @@ export function Table<R>(props: TableProps<R>) {
   const toggle = (label: string) => update({ cols: chosen.has(label) ? [...chosen].filter((l) => l !== label) : [...chosen, label] });
 
   const rowKeys = sorted.map(rowKey);
-  const allSelected = rowKeys.length > 0 && rowKeys.every((k) => select?.selected.has(k));
-  const toggleAll = () => select?.onChange(allSelected ? new Set() : new Set(rowKeys));
+  const pageKeys = shown.map(rowKey);
+  const pageSelected = pageKeys.length > 0 && pageKeys.every((k) => select?.selected.has(k));
+  const everySelected = rowKeys.length > 0 && rowKeys.every((k) => select?.selected.has(k));
+  const togglePage = () => {
+    const next = new Set(select?.selected);
+    for (const k of pageKeys) if (pageSelected) next.delete(k); else next.add(k);
+    select?.onChange(next);
+  };
   const toggleRow = (k: string) => {
     const next = new Set(select?.selected);
     if (!next.delete(k)) next.add(k);
@@ -99,8 +108,8 @@ export function Table<R>(props: TableProps<R>) {
             {menuOpen && (
               <div className="menu" role="group" aria-label="Chọn cột hiển thị">
                 <div className="acts">
-                  <button className="btn" type="button" onClick={() => update({ cols: cols.map((c) => c.label) })}>Tất cả</button>
-                  <button className="btn" type="button" onClick={() => update({ cols: null })}>Mặc định</button>
+                  <button className="btn" type="button" onClick={() => update({ cols: cols.map((c) => c.label) })}><Icon name="check" />Tất cả</button>
+                  <button className="btn" type="button" onClick={() => update({ cols: null })}><Icon name="refresh" />Mặc định</button>
                 </div>
                 {cols.map((c, i) => (
                   <label key={c.label}>
@@ -112,7 +121,6 @@ export function Table<R>(props: TableProps<R>) {
             )}
           </div>
         )}
-        <span className="count">{sorted.length === rows.length ? `${sorted.length} dòng` : `${sorted.length} / ${rows.length} dòng`}</span>
       </div>
       {filters.length > 0 && (
         <div className="filters">
@@ -123,8 +131,8 @@ export function Table<R>(props: TableProps<R>) {
               const range = typeof v === "object" ? v : { a: "", b: "" };
               return (
                 <label className="inline" key={f.label}>
-                  {f.label} từ <input type="date" className="cellin wide" aria-label={`${f.label} từ`} value={range.a} onChange={(e) => setFilter(f.label, { ...range, a: e.target.value })} />
-                  đến <input type="date" className="cellin wide" aria-label={`${f.label} đến`} value={range.b} onChange={(e) => setFilter(f.label, { ...range, b: e.target.value })} />
+                  {f.label} từ <DateField className="cellin" label={`${f.label} từ`} value={range.a} onChange={(a) => setFilter(f.label, { ...range, a })} />
+                  đến <DateField className="cellin" label={`${f.label} đến`} value={range.b} onChange={(b) => setFilter(f.label, { ...range, b })} />
                 </label>
               );
             }
@@ -141,6 +149,16 @@ export function Table<R>(props: TableProps<R>) {
           <button className="link" type="button" onClick={() => update({ q: "", f: {}, page: 0 })} hidden={!anyFilter}>Xóa bộ lọc</button>
         </div>
       )}
+      {select && pageSelected && rowKeys.length > pageKeys.length && (
+        <div className="selbar" role="status">
+          {everySelected ? `Đã chọn tất cả ${rowKeys.length} dòng đã lọc.` : `Đã chọn ${pageKeys.length} dòng trong trang này.`}{" "}
+          {everySelected ? (
+            <button className="link" type="button" onClick={() => select.onChange(new Set())}>Bỏ chọn</button>
+          ) : (
+            <button className="link" type="button" onClick={() => select.onChange(new Set(rowKeys))}>Chọn tất cả {rowKeys.length} dòng đã lọc</button>
+          )}
+        </div>
+      )}
       <div className="tablewrap" style={{ "--w1": `${pinW[0]}px`, "--w2": `${pinW[1]}px` } as CSSProperties}>
         <table aria-label={label}>
           <thead>
@@ -152,7 +170,7 @@ export function Table<R>(props: TableProps<R>) {
                   <th key={c.label} className={cls(c.cls, pc(k))} {...sortAttr}>
                     {select && k === 0 && (
                       <span className="plain selhead">
-                        <input type="checkbox" className="selall" aria-label="Chọn tất cả" checked={allSelected} onChange={toggleAll} />
+                        <input type="checkbox" className="selall" aria-label="Chọn các dòng trong trang" checked={pageSelected} onChange={togglePage} />
                         {c.label}
                       </span>
                     )}
@@ -209,10 +227,14 @@ export function Table<R>(props: TableProps<R>) {
         <label>
           Số dòng mỗi trang{" "}
           <select aria-label="Số dòng mỗi trang" value={state.size} onChange={(e) => update({ size: Number(e.target.value), page: 0 })}>
-            {PAGE_SIZES.map((n) => <option key={n}>{n}</option>)}
+            {PAGE_SIZES.map((n) => <option key={n} value={n}>{n === PAGE_ALL ? "Tất cả" : n}</option>)}
           </select>
         </label>
-        <span>{sorted.length ? page * state.size + 1 : 0}–{Math.min(sorted.length, (page + 1) * state.size)} / {sorted.length}</span>
+        <span className="shown">
+          {sorted.length ? page * state.size + 1 : 0}–{Math.min(sorted.length, (page + 1) * state.size)} / {sorted.length} dòng
+          {sorted.length !== rows.length && ` (lọc từ ${rows.length})`}
+          {select && select.selected.size > 0 && ` · đã chọn ${select.selected.size}`}
+        </span>
         <span className="nav2">
           <button type="button" aria-label="Trang trước" disabled={page === 0} onClick={() => update({ page: page - 1 })}><Icon name="prev" /></button>
           <button type="button" aria-label="Trang sau" disabled={page >= pages - 1} onClick={() => update({ page: page + 1 })}><Icon name="next" /></button>

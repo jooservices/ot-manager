@@ -92,8 +92,13 @@ func MonthOf(kind store.Kind, data string) (int, error) {
 	if err := json.Unmarshal([]byte(data), &cells); err != nil {
 		return 0, fmt.Errorf("decode row: %w", err)
 	}
+	return MonthOfCells(kind, cells), nil
+}
+
+// MonthOfCells is the month (YYYYMM) of a row, 0 when its date is not valid.
+func MonthOfCells(kind store.Kind, cells []any) int {
 	if kind == store.KindOvertime {
-		return dayMonth(cell(cells, OTDate)), nil
+		return dayMonth(cell(cells, OTDate))
 	}
-	return dayMonth(cell(cells, AttDate)), nil
+	return dayMonth(cell(cells, AttDate))
 }

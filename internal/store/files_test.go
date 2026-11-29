@@ -173,3 +173,90 @@ func TestAddRowsReportsAFailureInsideTheTransaction(t *testing.T) {
 		testkit.Fails(t, tc.name, s.AddRows(ctx, KindOvertime, "b", []Row{{Month: 2, Data: "[2]"}}, map[int64]string{id: "[3]"}))
 	}
 }
+
+func TestEachImportIsABatchAndCanBeRemovedAlone(t *testing.T) {
+	for _, k := range []Kind{KindOvertime, KindAttendance} {
+		s := newStore(t)
+		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", []Row{{Month: 1, Data: "[1]"}, {Month: 1, Data: "[2]"}}, nil))
+		testkit.NoError(t, s.AddRows(ctx, k, "none.xls", nil, nil))
+		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", []Row{{Month: 2, Data: "[3]"}}, nil))
+		batches := testkit.Must(s.Batches(ctx, k)).At(t)
+		testkit.Eq(t, "two batches, the empty import is none", [3]any{len(batches), batches[0].Rows, batches[1].Name}, [3]any{2, 2, "b.xls"})
+		rows := testkit.Must(s.Rows(ctx, k, 0)).At(t)
+		testkit.Eq(t, "rows carry their batch", [2]bool{rows[0].BatchID == batches[0].ID, rows[2].BatchID == batches[1].ID}, [2]bool{true, true})
+		n := testkit.Must(s.DeleteBatch(ctx, k, batches[1].ID)).At(t)
+		testkit.Eq(t, "removed", [2]int{n, len(testkit.Must(s.Rows(ctx, k, 0)).At(t))}, [2]int{1, 2})
+		testkit.Eq(t, "one batch left", len(testkit.Must(s.Batches(ctx, k)).At(t)), 1)
+		n = testkit.Must(s.DeleteRows(ctx, k, []int64{rows[0].ID})).At(t)
+		testkit.Eq(t, "selected row", n, 1)
+		_, err := s.FileInfo(ctx, k)
+		testkit.NoError(t, err)
+		testkit.Eq(t, "the last row forgets the file", testkit.Must(s.DeleteRows(ctx, k, []int64{rows[1].ID, 999})).At(t), 1)
+		_, err = s.FileInfo(ctx, k)
+		testkit.ErrIs(t, "forgotten", err, ErrNotFound)
+		testkit.Eq(t, "no batch left", len(testkit.Must(s.Batches(ctx, k)).At(t)), 0)
+	}
+	s := newStore(t)
+	_, err := s.Batches(ctx, "x")
+	testkit.ErrIs(t, "batches kind", err, ErrUnknownKind)
+	_, err = s.DeleteRows(ctx, "x", nil)
+	testkit.ErrIs(t, "rows kind", err, ErrUnknownKind)
+	_, err = s.DeleteBatch(ctx, "x", 1)
+	testkit.ErrIs(t, "batch kind", err, ErrUnknownKind)
+}
+
+func TestReplaceAndDeleteFileForgetTheirBatches(t *testing.T) {
+	s := newStore(t)
+	testkit.NoError(t, s.ReplaceFile(ctx, KindOvertime, "a.xls", []Row{{Month: 1, Data: "[1]"}}))
+	testkit.NoError(t, s.ReplaceFile(ctx, KindOvertime, "b.xls", []Row{{Month: 1, Data: "[2]"}}))
+	batches := testkit.Must(s.Batches(ctx, KindOvertime)).At(t)
+	testkit.Eq(t, "only the new file", [2]any{len(batches), batches[0].Name}, [2]any{1, "b.xls"})
+	testkit.NoError(t, s.DeleteFile(ctx, KindOvertime))
+	testkit.Eq(t, "none", len(testkit.Must(s.Batches(ctx, KindOvertime)).At(t)), 0)
+}
+
+func TestRemovingRowsFailsInsideTheTransaction(t *testing.T) {
+	for name, trigger := range map[string]string{
+		"delete row": "CREATE TRIGGER no_delete BEFORE DELETE ON ot_rows BEGIN SELECT RAISE(ABORT, 'no'); END",
+		"batch":      "CREATE TRIGGER no_batch BEFORE INSERT ON import_batches BEGIN SELECT RAISE(ABORT, 'no'); END",
+	} {
+		s := newStore(t)
+		testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", []Row{{Month: 1, Data: "[1]"}}, nil))
+		id := testkit.Must(s.Rows(ctx, KindOvertime, 0)).At(t)[0].ID
+		batch := testkit.Must(s.Batches(ctx, KindOvertime)).At(t)[0].ID
+		_, err := s.db.ExecContext(ctx, trigger)
+		testkit.NoError(t, err)
+		if name == "batch" {
+			testkit.Fails(t, "new batch", s.AddRows(ctx, KindOvertime, "b", []Row{{Month: 1, Data: "[2]"}}, nil))
+			testkit.Fails(t, "new batch on replace", s.ReplaceFile(ctx, KindOvertime, "b", []Row{{Month: 1, Data: "[2]"}}))
+			continue
+		}
+		_, err = s.DeleteRows(ctx, KindOvertime, []int64{id})
+		testkit.Fails(t, "rows", err)
+		_, err = s.DeleteBatch(ctx, KindOvertime, batch)
+		testkit.Fails(t, "batch rows", err)
+	}
+	s := newStore(t)
+	testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", []Row{{Month: 1, Data: "[1]"}}, nil))
+	id := testkit.Must(s.Batches(ctx, KindOvertime)).At(t)[0].ID
+	_, err := s.db.ExecContext(ctx, "CREATE TRIGGER no_record BEFORE DELETE ON import_batches BEGIN SELECT RAISE(ABORT, 'no'); END")
+	testkit.NoError(t, err)
+	_, err = s.DeleteBatch(ctx, KindOvertime, id)
+	testkit.Fails(t, "batch record", err)
+	testkit.Fails(t, "replace forgets the old batches", s.ReplaceFile(ctx, KindOvertime, "b", nil))
+	testkit.Fails(t, "delete forgets the batches", s.DeleteFile(ctx, KindOvertime))
+}
+
+func TestForgettingAnEmptiedFileFailsInsideTheTransaction(t *testing.T) {
+	for _, k := range []Kind{KindOvertime, KindAttendance} {
+		for _, table := range []string{"import_batches", "files"} {
+			s := newStore(t)
+			testkit.NoError(t, s.AddRows(ctx, k, "a", []Row{{Month: 1, Data: "[1]"}}, nil))
+			id := testkit.Must(s.Rows(ctx, k, 0)).At(t)[0].ID
+			_, err := s.db.ExecContext(ctx, "CREATE TRIGGER no_forget BEFORE DELETE ON "+table+" BEGIN SELECT RAISE(ABORT, 'no'); END")
+			testkit.NoError(t, err)
+			_, err = s.DeleteRows(ctx, k, []int64{id})
+			testkit.Fails(t, string(k)+" "+table, err)
+		}
+	}
+}

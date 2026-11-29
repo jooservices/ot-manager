@@ -76,8 +76,19 @@ export interface RowConflict {
   id: number;
   offered: Row;
 }
+/** One import that still has rows. */
+export interface ImportBatch {
+  id: number;
+  name: string;
+  at: string;
+  rows: number;
+}
 export interface FileData {
   rows: Row[];
+  /** The stored row id and the import (0: before imports were recorded) of each row. */
+  ids: number[];
+  batchIds: number[];
+  batches: ImportBatch[];
   conflicts: RowConflict[];
 }
 

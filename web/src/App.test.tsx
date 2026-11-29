@@ -41,13 +41,13 @@ describe("App", () => {
     ["#nhat-ky", "Nhật ký"],
   ])("shows %s", async (hash, title) => {
     window.location.hash = hash;
-    stubApi({ "GET /api/data/ot": { body: { rows: [], conflicts: [] } }, "GET /api/data/bcc": { body: { rows: [], conflicts: [] } }, "GET /api/log": { body: { entries: [] } } });
+    stubApi({ "GET /api/data/ot": { body: { rows: [], ids: [], batchIds: [], batches: [], conflicts: [] } }, "GET /api/data/bcc": { body: { rows: [], ids: [], batchIds: [], batches: [], conflicts: [] } }, "GET /api/log": { body: { entries: [] } } });
     renderScreen(<App />, false);
     expect(await screen.findByRole("heading", { name: title })).toBeVisible();
   });
 
   it("moves between screens with the sidebar", async () => {
-    stubApi({ "GET /api/data/ot": { body: { rows: [], conflicts: [] } } });
+    stubApi({ "GET /api/data/ot": { body: { rows: [], ids: [], batchIds: [], batches: [], conflicts: [] } } });
     renderScreen(<App />, false);
     await screen.findByRole("heading", { name: "Duyệt OT" });
     await userEvent.click(screen.getByRole("link", { name: /Phòng ban/ }));

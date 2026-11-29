@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 
 export interface DialogProps {
@@ -39,12 +40,12 @@ export function Dialog({ title, children, onSubmit, onClose, submit = "Lưu", ca
         <div className="dlgact">
           {extra && (
             <>
-              <button type="button" className="btn danger" onClick={() => { onClose(); extra.onClick(); }}>{extra.label}</button>
+              <button type="button" className="btn danger" onClick={() => { onClose(); extra.onClick(); }}><Icon name="del" />{extra.label}</button>
               <span className="grow" />
             </>
           )}
-          {!hideCancel && <button type="button" className="btn" onClick={onClose}>{cancel}</button>}
-          <button type="submit" className={`btn ${danger ? "danger" : "primary"}`}>{submit}</button>
+          {!hideCancel && <button type="button" className="btn" onClick={onClose}><Icon name="close" />{cancel}</button>}
+          <button type="submit" className={`btn ${danger ? "danger" : "primary"}`}><Icon name={danger ? "del" : "check"} />{submit}</button>
         </div>
       </form>
     </div>
@@ -89,14 +90,15 @@ export function Toast({ message, onClose }: { message: string; onClose: () => vo
 
 /** The list of messages in a dialog: a bold heading with the count, at most `max` items. */
 export function Findings({ items, kind, title, max = 8 }: { items: string[]; kind: "bad" | "warn"; title: string; max?: number }) {
+  const [all, setAll] = useState(false);
   if (items.length === 0) return null;
   return (
     <>
       <p className={`sec ${kind}`}>{title} ({items.length})</p>
-      <ul>
-        {items.slice(0, max).map((m) => <li key={m}>{m}</li>)}
-        {items.length > max && <li>…và {items.length - max} mục khác</li>}
+      <ul className={all ? "scroll" : undefined}>
+        {(all ? items : items.slice(0, max)).map((m) => <li key={m}>{m}</li>)}
       </ul>
+      {items.length > max && <p><button className="link" type="button" onClick={() => setAll(!all)}>{all ? "Thu gọn" : `Xem tất cả ${items.length} mục`}</button></p>}
     </>
   );
 }

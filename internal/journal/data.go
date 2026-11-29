@@ -36,13 +36,13 @@ func (s Store) AddRows(ctx context.Context, k store.Kind, name string, rows []st
 	return s.Note(ctx, Import, string(k), name, summary+".", nil, nil)
 }
 
-// UpdateRow replaces a stored row with the content the person chose from a file and logs it.
+// UpdateRow replaces a stored row (edited, or taken from a later file) and logs it.
 func (s Store) UpdateRow(ctx context.Context, k store.Kind, r store.Row) error {
 	before, _ := s.Row(ctx, k, r.ID)
 	if err := s.Store.UpdateRow(ctx, k, r); err != nil {
 		return err
 	}
-	return s.Note(ctx, Update, string(k), fmt.Sprintf("dòng %d", r.ID), fmt.Sprintf("Dùng dòng trong file thay cho dòng %d của %s.", r.ID, kindName(k)), before.Data, r.Data)
+	return s.Note(ctx, Update, string(k), fmt.Sprintf("dòng %d", r.ID), fmt.Sprintf("Sửa dòng %d của %s.", r.ID, kindName(k)), before.Data, r.Data)
 }
 
 // ClearConflict keeps a stored row as it is and logs the decision.
@@ -51,6 +51,31 @@ func (s Store) ClearConflict(ctx context.Context, k store.Kind, id int64) error 
 		return err
 	}
 	return s.Note(ctx, Update, string(k), fmt.Sprintf("dòng %d", id), fmt.Sprintf("Giữ nguyên dòng %d của %s, bỏ dòng trong file.", id, kindName(k)), nil, nil)
+}
+
+// DeleteRows removes the rows with the given ids and logs how many.
+func (s Store) DeleteRows(ctx context.Context, k store.Kind, ids []int64) (int, error) {
+	n, err := s.Store.DeleteRows(ctx, k, ids)
+	if err != nil {
+		return n, err
+	}
+	return n, s.Note(ctx, Delete, string(k), kindName(k), fmt.Sprintf("Xóa %d dòng đã chọn của %s.", n, kindName(k)), nil, nil)
+}
+
+// DeleteBatch removes the rows an import added and logs it by the name of the file.
+func (s Store) DeleteBatch(ctx context.Context, k store.Kind, id int64) (int, error) {
+	name := ""
+	batches, _ := s.Batches(ctx, k)
+	for _, b := range batches {
+		if b.ID == id {
+			name = b.Name
+		}
+	}
+	n, err := s.Store.DeleteBatch(ctx, k, id)
+	if err != nil {
+		return n, err
+	}
+	return n, s.Note(ctx, Delete, string(k), name, fmt.Sprintf("Xóa lần nhập file “%s” khỏi %s: %d dòng.", name, kindName(k), n), nil, nil)
 }
 
 // DeleteFile removes the file of a kind and logs it.

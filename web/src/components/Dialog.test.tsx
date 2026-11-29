@@ -94,15 +94,18 @@ describe("Findings", () => {
     const { container } = render(<Findings items={[]} kind="bad" title="Lỗi" />);
     expect(container).toBeEmptyDOMElement();
   });
-  it("shows the first few and counts the rest", () => {
+  it("shows the first few and lets the person see them all", async () => {
     render(<Findings items={["a", "b", "c"]} kind="warn" title="Cảnh báo" max={2} />);
     expect(screen.getByText("Cảnh báo (3)")).toBeVisible();
-    expect(screen.getByText("…và 1 mục khác")).toBeVisible();
+    expect(screen.queryByText("c")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Xem tất cả 3 mục" }));
+    expect(screen.getByText("c")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Thu gọn" }));
     expect(screen.queryByText("c")).toBeNull();
   });
   it("shows a short list in full", () => {
     render(<Findings items={["x"]} kind="bad" title="Lỗi" />);
     expect(screen.getByText("x")).toBeVisible();
-    expect(screen.queryByText(/mục khác/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Xem tất cả/ })).toBeNull();
   });
 });

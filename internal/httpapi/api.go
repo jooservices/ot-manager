@@ -22,6 +22,7 @@ type Data interface {
 	FileInfo(ctx context.Context, kind store.Kind) (store.File, error)
 	RowCount(ctx context.Context, kind store.Kind) (int, error)
 	Rows(ctx context.Context, kind store.Kind, month int) ([]store.Row, error)
+	Batches(ctx context.Context, kind store.Kind) ([]store.Batch, error)
 	Months(ctx context.Context) ([]int, error)
 	Backup(ctx context.Context) ([]byte, error)
 	Restore(ctx context.Context, data []byte) error
@@ -93,6 +94,9 @@ func (a *api) routes() map[string]route {
 		"DELETE /api/files/{kind}":           a.clearFile,
 		"GET /api/data/{kind}":               a.fileRows,
 		"POST /api/data/{kind}/{id}/resolve": a.resolveRow,
+		"DELETE /api/data/{kind}/rows":       a.deleteRows,
+		"PUT /api/data/{kind}/{id}":          a.editRow,
+		"POST /api/data/{kind}/undo":         a.undoImport,
 		"GET /api/calculation":               a.calculate,
 		"GET /api/export":                    a.export,
 		"POST /api/seed/{part}":              a.seed,

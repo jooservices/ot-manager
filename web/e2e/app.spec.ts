@@ -92,7 +92,7 @@ test("the sample files and a file with date-and-time cells are accepted", async 
   await expect(page.getByRole("dialog", { name: "Đã nhập file" })).toBeVisible();
   await expect(page.getByText(/37 dòng trong file/)).toBeVisible();
   await page.getByRole("button", { name: "Đóng" }).click();
-  await expect(page.getByText("1 DS KY OT.xls")).toBeVisible();
+  await expect(page.locator(".fileinfo b")).toBeVisible();
 
   await page.goto("/#cham-cong");
   await page.getByLabel("Chọn file Excel").setInputFiles(join(samples, "2 BCC.xls"));
@@ -145,6 +145,34 @@ test("an import adds to what is stored and marks the rows the file wanted to cha
   await expect(page.locator("tbody tr.conflict")).toHaveCount(0);
 });
 
+test("rows can be edited, deleted by selection and removed with the last import", async ({ page }) => {
+  await reset(page);
+  await page.goto("/#duyet-ot");
+  await page.getByLabel("Chọn file Excel").setInputFiles(join(samples, "1 DS KY OT.xls"));
+  await page.getByRole("dialog", { name: "Đã nhập file" }).getByRole("button", { name: "Đóng" }).click();
+  await expect(page.locator("tbody tr.fresh")).toHaveCount(10);
+  await page.getByRole("button", { name: "Sửa" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Sửa dòng" });
+  await dialog.getByLabel("Kết thúc").fill("21:30");
+  await dialog.getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByText("Đã lưu dòng.")).toBeVisible();
+  await page.getByRole("button", { name: "Sửa" }).first().click();
+  await page.getByRole("dialog").getByLabel("Ngày đăng ký").fill("99/99/2026");
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("dialog").getByText(/Ngày đăng ký không hợp lệ/)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Hủy" }).click();
+  await page.getByLabel("Chọn dòng 1", { exact: true }).check();
+  await page.getByLabel("Chọn dòng 2", { exact: true }).check();
+  await page.getByRole("button", { name: "Xóa đã chọn (2)" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByText("Đã xóa 2 dòng.")).toBeVisible();
+  await expect(page.getByText(/35 dòng · 14 cột/)).toBeVisible();
+  await page.getByRole("button", { name: "Xóa lần nhập vừa rồi" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
+  await expect(page.getByText("Đã xóa 35 dòng.")).toBeVisible();
+  await expect(page.getByText("Kéo thả file Excel vào đây")).toBeVisible();
+});
+
 test("importing the OT list creates the departments it names and offers to add the people", async ({ page }) => {
   await reset(page);
   await page.goto("/#duyet-ot");
@@ -195,12 +223,12 @@ test("the month can be changed", async ({ page }) => {
 
 test("the calculation stays open with one file and is locked when both are deleted", async ({ page }) => {
   await page.goto("/#duyet-ot");
-  await page.getByRole("button", { name: "Xóa file" }).click();
+  await page.getByRole("button", { name: "Xóa lần nhập vừa rồi" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
-  await expect(page.getByText("Đã xóa file.")).toBeVisible();
+  await expect(page.getByText(/Đã xóa \d+ dòng\./)).toBeVisible();
   await expect(page.getByRole("link", { name: /Tính OT/ })).not.toHaveAttribute("aria-disabled", "true");
   await page.goto("/#cham-cong");
-  await page.getByRole("button", { name: "Xóa file" }).click();
+  await page.getByRole("button", { name: "Xóa lần nhập vừa rồi" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByRole("link", { name: /Tính OT/ })).toHaveAttribute("aria-disabled", "true");
 });
@@ -228,13 +256,14 @@ test("every person can be selected and deleted at once", async ({ page }) => {
   await reset(page);
   await seedAll(page);
   await page.goto("/#nhan-su");
-  await page.getByLabel("Chọn tất cả").check();
+  await page.getByLabel("Chọn các dòng trong trang").check();
+  await page.getByRole("button", { name: "Chọn tất cả 45 dòng đã lọc" }).click();
   await page.getByRole("button", { name: "Xóa đã chọn (45)" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByText("Đã xóa 45 nhân sự.")).toBeVisible();
-  await expect(page.getByText("0–0 / 0")).toBeVisible();
+  await expect(page.getByText(/0–0 \/ 0 dòng/)).toBeVisible();
   await page.goto("/#phong-ban");
-  await page.getByLabel("Chọn tất cả").check();
+  await page.getByLabel("Chọn các dòng trong trang").check();
   await page.getByRole("button", { name: "Xóa đã chọn (9)" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByText("Đã xóa 9 phòng.")).toBeVisible();
@@ -260,8 +289,8 @@ test("holidays are marked on the calendar and added as a range", async ({ page }
   await expect(page.getByRole("button", { name: "2/9, Quốc khánh" })).toHaveClass(/hol/);
   await page.getByRole("button", { name: "Thêm khoảng ngày" }).click();
   await page.getByLabel("Tên ngày lễ").fill("Nghỉ công ty");
-  await page.getByLabel("Từ ngày").fill("2026-12-24");
-  await page.getByLabel("Đến ngày").fill("2026-12-26");
+  await page.getByLabel("Từ ngày", { exact: true }).fill("24/12/2026");
+  await page.getByLabel("Đến ngày", { exact: true }).fill("26/12/2026");
   await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
   await expect(page.getByRole("button", { name: "25/12, Nghỉ công ty" })).toHaveClass(/hol/);
   await page.getByRole("button", { name: "25/12, Nghỉ công ty" }).click();
@@ -275,7 +304,7 @@ test("the column chooser lists every column of the file", async ({ page }) => {
   await page.goto("/#duyet-ot");
   await page.getByRole("button", { name: /^Cột/ }).click();
   const menu = page.getByRole("group", { name: "Chọn cột hiển thị" });
-  await expect(menu.getByRole("checkbox")).toHaveCount(15);
+  await expect(menu.getByRole("checkbox")).toHaveCount(17);
   await expect(menu.getByRole("checkbox").last()).toBeInViewport();
 });
 

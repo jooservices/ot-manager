@@ -30,7 +30,7 @@ describe("Log", () => {
     expect(within(rows[2] as HTMLElement).getByText("Duyệt OT")).toBeVisible();
     expect(within(rows[4] as HTMLElement).getByText("mystery")).toBeVisible();
     expect(within(rows[4] as HTMLElement).getByText("other")).toBeVisible();
-    expect(within(rows[1] as HTMLElement).getByText(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}$/)).toBeVisible();
+    expect(within(rows[1] as HTMLElement).getByText(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/)).toBeVisible();
   });
 
   it("shows the data before and after a change, and nothing to open when there is none", async () => {
@@ -64,9 +64,22 @@ describe("Log", () => {
     stubApi({ "GET /api/log": { body: { entries: [entry(1, { at: new Date(2026, 10, 30, 9, 0, 0).toISOString() }), entry(2, { at: new Date(2026, 9, 1, 9, 0, 0).toISOString(), summary: "Cũ." })] } } });
     renderScreen(<Log />);
     await screen.findByText("Cũ.");
-    await userEvent.type(screen.getByLabelText("Ngày từ"), "2026-11-01");
+    await userEvent.type(screen.getByLabelText("Ngày từ"), "01/11/2026");
     await waitFor(() => expect(screen.queryByText("Cũ.")).toBeNull());
     expect(screen.getByText("Thêm nhân sự “An”.")).toBeVisible();
+  });
+
+  it("exports the entries as a CSV file", async () => {
+    stubApi({ "GET /api/log": { body: { entries } } });
+    renderScreen(<Log />);
+    await screen.findByText("Nhập file Duyệt OT “ot.xls”: 3 dòng.");
+    const create = vi.fn(() => "blob:log");
+    vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    await userEvent.click(screen.getByRole("button", { name: "Xuất CSV" }));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
   });
 
   it("sorts and pages like every table", async () => {

@@ -23,6 +23,7 @@ type AttendanceRow struct {
 	Month    int64
 	Data     string
 	Conflict string
+	BatchID  int64
 }
 
 type Department struct {
@@ -56,11 +57,19 @@ type Holiday struct {
 	Src  string
 }
 
+type ImportBatch struct {
+	ID   int64
+	Kind string
+	Name string
+	At   string
+}
+
 type OtRow struct {
 	ID       int64
 	Month    int64
 	Data     string
 	Conflict string
+	BatchID  int64
 }
 
 type Setting struct {

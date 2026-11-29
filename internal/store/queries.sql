@@ -62,25 +62,25 @@ ON CONFLICT (kind) DO UPDATE SET name = excluded.name, imported_at = excluded.im
 DELETE FROM files WHERE kind = ?;
 
 -- name: InsertOtRow :exec
-INSERT INTO ot_rows (month, data) VALUES (?, ?);
+INSERT INTO ot_rows (month, data, batch_id) VALUES (?, ?, ?);
 
 -- name: ListOtRows :many
-SELECT id, month, data, conflict FROM ot_rows ORDER BY id;
+SELECT id, month, data, conflict, batch_id FROM ot_rows ORDER BY id;
 
 -- name: ListOtRowsByMonth :many
-SELECT id, month, data, conflict FROM ot_rows WHERE month = ? ORDER BY id;
+SELECT id, month, data, conflict, batch_id FROM ot_rows WHERE month = ? ORDER BY id;
 
 -- name: DeleteOtRows :exec
 DELETE FROM ot_rows;
 
 -- name: InsertAttendanceRow :exec
-INSERT INTO attendance_rows (month, data) VALUES (?, ?);
+INSERT INTO attendance_rows (month, data, batch_id) VALUES (?, ?, ?);
 
 -- name: ListAttendanceRows :many
-SELECT id, month, data, conflict FROM attendance_rows ORDER BY id;
+SELECT id, month, data, conflict, batch_id FROM attendance_rows ORDER BY id;
 
 -- name: ListAttendanceRowsByMonth :many
-SELECT id, month, data, conflict FROM attendance_rows WHERE month = ? ORDER BY id;
+SELECT id, month, data, conflict, batch_id FROM attendance_rows WHERE month = ? ORDER BY id;
 
 -- name: DeleteAttendanceRows :exec
 DELETE FROM attendance_rows;
@@ -104,7 +104,7 @@ SELECT id, at, action, entity, subject, summary, detail FROM activity_log ORDER 
 SELECT COUNT(*) FROM activity_log;
 
 -- name: GetOtRow :one
-SELECT id, month, data, conflict FROM ot_rows WHERE id = ?;
+SELECT id, month, data, conflict, batch_id FROM ot_rows WHERE id = ?;
 
 -- name: SetOtConflict :execrows
 UPDATE ot_rows SET conflict = ? WHERE id = ?;
@@ -116,7 +116,7 @@ UPDATE ot_rows SET conflict = '' WHERE conflict <> '';
 UPDATE ot_rows SET month = ?, data = ?, conflict = '' WHERE id = ?;
 
 -- name: GetAttendanceRow :one
-SELECT id, month, data, conflict FROM attendance_rows WHERE id = ?;
+SELECT id, month, data, conflict, batch_id FROM attendance_rows WHERE id = ?;
 
 -- name: SetAttendanceConflict :execrows
 UPDATE attendance_rows SET conflict = ? WHERE id = ?;
@@ -126,3 +126,42 @@ UPDATE attendance_rows SET conflict = '' WHERE conflict <> '';
 
 -- name: UpdateAttendanceRow :execrows
 UPDATE attendance_rows SET month = ?, data = ?, conflict = '' WHERE id = ?;
+
+-- name: InsertBatch :one
+INSERT INTO import_batches (kind, name, at) VALUES (?, ?, ?) RETURNING id;
+
+-- name: DeleteBatches :exec
+DELETE FROM import_batches WHERE kind = ?;
+
+-- name: DeleteBatchRecord :exec
+DELETE FROM import_batches WHERE id = ?;
+
+-- name: ListOtBatches :many
+SELECT b.id, b.name, b.at, COUNT(r.id) AS row_count FROM import_batches b JOIN ot_rows r ON r.batch_id = b.id WHERE b.kind = 'ot' GROUP BY b.id ORDER BY b.id;
+
+-- name: ListAttendanceBatches :many
+SELECT b.id, b.name, b.at, COUNT(r.id) AS row_count FROM import_batches b JOIN attendance_rows r ON r.batch_id = b.id WHERE b.kind = 'bcc' GROUP BY b.id ORDER BY b.id;
+
+-- name: DeleteOtRowByID :execrows
+DELETE FROM ot_rows WHERE id = ?;
+
+-- name: DeleteAttendanceRowByID :execrows
+DELETE FROM attendance_rows WHERE id = ?;
+
+-- name: DeleteOtRowsOfBatch :execrows
+DELETE FROM ot_rows WHERE batch_id = ?;
+
+-- name: DeleteAttendanceRowsOfBatch :execrows
+DELETE FROM attendance_rows WHERE batch_id = ?;
+
+-- name: ForgetOtFileIfEmpty :exec
+DELETE FROM files WHERE kind = 'ot' AND NOT EXISTS (SELECT 1 FROM ot_rows);
+
+-- name: ForgetOtBatchesIfEmpty :exec
+DELETE FROM import_batches WHERE kind = 'ot' AND NOT EXISTS (SELECT 1 FROM ot_rows);
+
+-- name: ForgetAttendanceFileIfEmpty :exec
+DELETE FROM files WHERE kind = 'bcc' AND NOT EXISTS (SELECT 1 FROM attendance_rows);
+
+-- name: ForgetAttendanceBatchesIfEmpty :exec
+DELETE FROM import_batches WHERE kind = 'bcc' AND NOT EXISTS (SELECT 1 FROM attendance_rows);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Confirm } from "../components/Dialog";
 import { Head } from "../components/Table";
+import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { useApp } from "../state/AppState";
 import type { DataState, SeedPart } from "../types";
@@ -56,7 +57,7 @@ export function Data() {
         {SEEDS.map((s) => (
           <div className="setrow" key={s.part}>
             <div className="setinfo"><b>{s.title}</b><span>{s.text}</span></div>
-            <button className="btn" type="button" onClick={() => void seed(s.part, s.title)}>Nạp {s.title} mẫu</button>
+            <button className="btn" type="button" onClick={() => void seed(s.part, s.title)}><Icon name="data" />Nạp {s.title} mẫu</button>
           </div>
         ))}
         <p className="cnote">Toàn bộ dữ liệu mẫu là dữ liệu giả, dùng để thử các màn hình.</p>
@@ -68,15 +69,15 @@ export function Data() {
             <b>Đặt lại dữ liệu về ban đầu</b>
             <span>Xóa nhân sự, phòng ban, hai file Excel, quy tắc đã lưu và trả ngày lễ về mặc định.{state && !state.empty && !state.pristine ? " Bạn đã có thay đổi, nên sẽ được hỏi lại trước khi xóa." : ""}</span>
           </div>
-          <button className="btn danger" type="button" disabled={state?.empty ?? true} onClick={() => void askReset()}>Đặt lại dữ liệu</button>
+          <button className="btn danger" type="button" disabled={state?.empty ?? true} onClick={() => void askReset()}><Icon name="refresh" />Đặt lại dữ liệu</button>
         </div>
       </section>
       <section className="card">
         <h3 className="ctitle">Sao lưu</h3>
         <div className="setrow">
           <div className="setinfo"><b>Sao lưu và khôi phục</b><span>Một file duy nhất chứa toàn bộ dữ liệu; dùng để chuyển sang máy khác.</span></div>
-          <a className="btn" href={api.backupUrl} download>Sao lưu dữ liệu</a>
-          <button className="btn" type="button" onClick={() => restore.current?.click()}>Khôi phục từ file sao lưu</button>
+          <a className="btn" href={api.backupUrl} download><Icon name="dl" />Sao lưu dữ liệu</a>
+          <button className="btn" type="button" onClick={() => restore.current?.click()}><Icon name="upload" />Khôi phục từ file sao lưu</button>
           <input ref={restore} type="file" accept=".db" hidden aria-label="Chọn file sao lưu" onChange={(e) => { void onRestore(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
       </section>
@@ -84,7 +85,7 @@ export function Data() {
         <h3 className="ctitle">Ứng dụng</h3>
         <div className="setrow">
           <div className="setinfo"><b>Thoát ứng dụng</b><span>Dừng OT Manager. Dữ liệu đã lưu được giữ nguyên.</span></div>
-          <button className="btn" type="button" onClick={() => setQuit("ask")}>Thoát ứng dụng</button>
+          <button className="btn" type="button" onClick={() => setQuit("ask")}><Icon name="power" />Thoát ứng dụng</button>
         </div>
       </section>
       {asking && <Confirm title="Đặt lại dữ liệu" label="Đặt lại" onClose={() => setAsking(false)} onYes={() => void reset()}>Bạn đã có thay đổi so với dữ liệu mẫu hoặc dữ liệu ban đầu. Đặt lại sẽ xóa tất cả. Thao tác này không hoàn tác.</Confirm>}

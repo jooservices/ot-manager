@@ -1,6 +1,6 @@
 import { Notice } from "../components/Dialog";
 import { Plain } from "../components/Plain";
-import { BAND_NAME, TYPE_NAME, type PayLine, payLines } from "../lib/ot";
+import { BAND_NAME, TYPE_NAME, type PayLine, coefText, payLines } from "../lib/ot";
 import { hoursText, isoToVn, moneyText, weekdayNames } from "../lib/format";
 import { go } from "../lib/route";
 import type { Col } from "../lib/tableLogic";
@@ -10,7 +10,7 @@ const lineCols = (hourly: number): Col<PayLine>[] => [
   { label: "Loại ngày", cell: (l) => TYPE_NAME[l.type] as string },
   { label: "Khung giờ", cell: (l) => BAND_NAME[l.band] as string },
   { label: "Giờ", cell: (l) => hoursText(l.minutes) },
-  { label: "Hệ số", cell: (l) => l.coef.toLocaleString("vi-VN") },
+  { label: "Hệ số", cell: (l) => coefText(l.coef) },
   { label: "Lương giờ (đ)", cell: () => moneyText(hourly) },
   { label: "Thành tiền (đ)", cell: (l) => moneyText(l.money) },
 ];

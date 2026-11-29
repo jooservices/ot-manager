@@ -43,7 +43,7 @@ describe("Holidays", () => {
   it("filters the list by month and can be sorted by every column", async () => {
     await open();
     await userEvent.selectOptions(screen.getByLabelText("Tháng"), "09");
-    expect(screen.getByText("1–2 / 2")).toBeVisible();
+    expect(screen.getByText(/1–2 \/ 2 dòng/)).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText("Tháng"), "");
     await exerciseTable("Ngày lễ");
   });
@@ -112,11 +112,11 @@ describe("Holidays", () => {
     expect(await screen.findByText("Nhập đủ từ ngày, đến ngày và tên.")).toBeVisible();
     await userEvent.type(dialog().getByLabelText("Tên ngày lễ"), "Tết");
     await userEvent.clear(dialog().getByLabelText("Đến ngày"));
-    await userEvent.type(dialog().getByLabelText("Đến ngày"), "2025-12-31");
+    await userEvent.type(dialog().getByLabelText("Đến ngày"), "31/12/2025");
     await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
     expect(await screen.findByText("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.")).toBeVisible();
     await userEvent.clear(dialog().getByLabelText("Đến ngày"));
-    await userEvent.type(dialog().getByLabelText("Đến ngày"), "2026-01-03");
+    await userEvent.type(dialog().getByLabelText("Đến ngày"), "03/01/2026");
     await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(calls).toEqual(['{"from":"2026-01-01","to":"2026-01-03","name":"Tết"}'].map(() => calls[0] as string)));
     expect(await screen.findByText(/Đã thêm 3 ngày lễ/)).toBeVisible();
@@ -127,10 +127,10 @@ describe("Holidays", () => {
     stubApi({ "POST /api/holidays/range": { status: 400, body: { error: "Tối đa 31 ngày liên tiếp." } } });
     await userEvent.click(screen.getByRole("button", { name: "Thêm khoảng ngày" }));
     await userEvent.clear(dialog().getByLabelText("Từ ngày"));
-    await userEvent.type(dialog().getByLabelText("Từ ngày"), "2026-01-01");
+    await userEvent.type(dialog().getByLabelText("Từ ngày"), "01/01/2026");
     await userEvent.type(dialog().getByLabelText("Tên ngày lễ"), "Dài");
     await userEvent.clear(dialog().getByLabelText("Đến ngày"));
-    await userEvent.type(dialog().getByLabelText("Đến ngày"), "2026-06-01");
+    await userEvent.type(dialog().getByLabelText("Đến ngày"), "01/06/2026");
     await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
     expect(await screen.findByText("Tối đa 31 ngày liên tiếp.")).toBeVisible();
   });

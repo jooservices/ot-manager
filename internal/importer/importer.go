@@ -4,6 +4,9 @@ package importer
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
 
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/fileimport"
@@ -20,6 +23,9 @@ type Store interface {
 	Row(ctx context.Context, kind store.Kind, id int64) (store.Row, error)
 	UpdateRow(ctx context.Context, kind store.Kind, row store.Row) error
 	ClearConflict(ctx context.Context, kind store.Kind, id int64) error
+	Batches(ctx context.Context, kind store.Kind) ([]store.Batch, error)
+	DeleteRows(ctx context.Context, kind store.Kind, ids []int64) (int, error)
+	DeleteBatch(ctx context.Context, kind store.Kind, id int64) (int, error)
 	DeleteFile(ctx context.Context, kind store.Kind) error
 }
 
@@ -118,6 +124,57 @@ func (s Service) Resolve(ctx context.Context, kind store.Kind, id int64, useFile
 		return err
 	}
 	return s.st.UpdateRow(ctx, kind, store.Row{ID: id, Month: month, Data: row.Conflict})
+}
+
+// EditRow replaces the cells of the file's columns of a stored row, after checking them like a row of a file; the
+// cells after the file's columns (the department an attendance row sat under) stay as they are.
+func (s Service) EditRow(ctx context.Context, kind store.Kind, id int64, cells []any) error {
+	row, err := s.st.Row(ctx, kind, id)
+	if err != nil {
+		return err
+	}
+	var stored []any
+	if err := json.Unmarshal([]byte(row.Data), &stored); err != nil {
+		return fmt.Errorf("decode stored row %d: %w", id, err)
+	}
+	header := fileimport.Columns(kind)
+	if len(cells) != len(header) {
+		return directory.ValidationError(fmt.Sprintf("Dòng phải có đủ %d cột.", len(header)))
+	}
+	cols := make([]any, len(header))
+	for i, h := range header {
+		cols[i] = h
+	}
+	dir, err := s.directory(ctx)
+	if err != nil {
+		return err
+	}
+	if report := fileimport.Validate(kind, [][]any{cols, cells}, dir); len(report.Errors) > 0 {
+		return directory.ValidationError(strings.TrimPrefix(report.Errors[0], "Dòng 2: "))
+	}
+	merged := append(append([]any{}, cells...), stored[min(len(header), len(stored)):]...)
+	data, _ := json.Marshal(merged) // cells that came from JSON and passed the checks encode again
+	return s.st.UpdateRow(ctx, kind, store.Row{ID: id, Month: fileimport.MonthOfCells(kind, merged), Data: string(data)})
+}
+
+// DeleteRows removes the rows the person selected and returns how many were removed.
+func (s Service) DeleteRows(ctx context.Context, kind store.Kind, ids []int64) (int, error) {
+	if len(ids) == 0 {
+		return 0, directory.ValidationError("Chưa chọn dòng nào để xóa.")
+	}
+	return s.st.DeleteRows(ctx, kind, ids)
+}
+
+// UndoLast removes the rows the latest import added and returns how many were removed.
+func (s Service) UndoLast(ctx context.Context, kind store.Kind) (int, error) {
+	batches, err := s.st.Batches(ctx, kind)
+	if err != nil {
+		return 0, err
+	}
+	if len(batches) == 0 {
+		return 0, directory.ValidationError("Không có lần nhập nào để xóa.")
+	}
+	return s.st.DeleteBatch(ctx, kind, batches[len(batches)-1].ID)
 }
 
 // Clear removes the stored file of a kind and its rows.

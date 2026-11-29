@@ -91,6 +91,13 @@ func (f faulty) RowCount(c context.Context, k store.Kind) (int, error) {
 	return f.Store.RowCount(c, k)
 }
 
+func (f faulty) Batches(c context.Context, k store.Kind) ([]store.Batch, error) {
+	if err := f.err("batches"); err != nil {
+		return nil, err
+	}
+	return f.Store.Batches(c, k)
+}
+
 func (f faulty) Rows(c context.Context, k store.Kind, m int) ([]store.Row, error) {
 	if err := f.err("rows"); err != nil {
 		return nil, err

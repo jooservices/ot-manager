@@ -34,6 +34,15 @@ type Row struct {
 	Month    int
 	Data     string
 	Conflict string
+	BatchID  int64 // the import that added the row; 0 for rows stored before imports were recorded
+}
+
+// Batch is one import that added rows, with how many of them are still stored.
+type Batch struct {
+	ID   int64
+	Name string
+	At   string // RFC 3339, UTC
+	Rows int
 }
 
 // FileInfo returns the file the rows of a kind came from, or ErrNotFound when none is loaded.
@@ -55,8 +64,15 @@ func (s *Store) ReplaceFile(ctx context.Context, k Kind, name string, rows []Row
 		if err := clearRows(ctx, q, k); err != nil {
 			return err
 		}
+		if err := q.DeleteBatches(ctx, string(k)); err != nil {
+			return err
+		}
+		batch, err := newBatch(ctx, q, k, name, len(rows))
+		if err != nil {
+			return err
+		}
 		for _, r := range rows {
-			if err := insertRow(ctx, q, k, r); err != nil {
+			if err := insertRow(ctx, q, k, r, batch); err != nil {
 				return err
 			}
 		}
@@ -74,8 +90,12 @@ func (s *Store) AddRows(ctx context.Context, k Kind, name string, rows []Row, co
 		if err := clearConflicts(ctx, q, k); err != nil {
 			return err
 		}
+		batch, err := newBatch(ctx, q, k, name, len(rows))
+		if err != nil {
+			return err
+		}
 		for _, r := range rows {
-			if err := insertRow(ctx, q, k, r); err != nil {
+			if err := insertRow(ctx, q, k, r, batch); err != nil {
 				return err
 			}
 		}
@@ -93,10 +113,10 @@ func (s *Store) Row(ctx context.Context, k Kind, id int64) (Row, error) {
 	switch k {
 	case KindOvertime:
 		r, err := s.q.GetOtRow(ctx, id)
-		return Row{ID: r.ID, Month: int(r.Month), Data: r.Data, Conflict: r.Conflict}, translate(err)
+		return Row{ID: r.ID, Month: int(r.Month), Data: r.Data, Conflict: r.Conflict, BatchID: r.BatchID}, translate(err)
 	case KindAttendance:
 		r, err := s.q.GetAttendanceRow(ctx, id)
-		return Row{ID: r.ID, Month: int(r.Month), Data: r.Data, Conflict: r.Conflict}, translate(err)
+		return Row{ID: r.ID, Month: int(r.Month), Data: r.Data, Conflict: r.Conflict, BatchID: r.BatchID}, translate(err)
 	default:
 		return Row{}, ErrUnknownKind
 	}
@@ -145,8 +165,107 @@ func (s *Store) DeleteFile(ctx context.Context, k Kind) error {
 		if err := clearRows(ctx, q, k); err != nil {
 			return err
 		}
-		return q.DeleteFile(ctx, string(k))
+		return forget(ctx, q, k)
 	})
+}
+
+// forget removes the file of a kind and its batches.
+func forget(ctx context.Context, q *sqlcgen.Queries, k Kind) error {
+	if err := q.DeleteBatches(ctx, string(k)); err != nil {
+		return err
+	}
+	return q.DeleteFile(ctx, string(k))
+}
+
+// Batches lists the imports of a kind that still have rows, oldest first.
+func (s *Store) Batches(ctx context.Context, k Kind) ([]Batch, error) {
+	switch k {
+	case KindOvertime:
+		rows, err := s.q.ListOtBatches(ctx)
+		out := make([]Batch, len(rows))
+		for i, r := range rows {
+			out[i] = Batch{ID: r.ID, Name: r.Name, At: r.At, Rows: int(r.RowCount)}
+		}
+		return out, err
+	case KindAttendance:
+		rows, err := s.q.ListAttendanceBatches(ctx)
+		out := make([]Batch, len(rows))
+		for i, r := range rows {
+			out[i] = Batch{ID: r.ID, Name: r.Name, At: r.At, Rows: int(r.RowCount)}
+		}
+		return out, err
+	default:
+		return nil, ErrUnknownKind
+	}
+}
+
+// DeleteRows removes the rows with the given ids and returns how many there were. When none is left the file is forgotten.
+func (s *Store) DeleteRows(ctx context.Context, k Kind, ids []int64) (int, error) {
+	return s.removeRows(ctx, k, func(q *sqlcgen.Queries) (int64, error) {
+		var n int64
+		for _, id := range ids {
+			one, err := deleteRowByID(ctx, q, k, id)
+			if err != nil {
+				return n, err
+			}
+			n += one
+		}
+		return n, nil
+	})
+}
+
+// DeleteBatch removes the rows an import added and returns how many there were. When none is left the file is forgotten.
+func (s *Store) DeleteBatch(ctx context.Context, k Kind, id int64) (int, error) {
+	return s.removeRows(ctx, k, func(q *sqlcgen.Queries) (int64, error) {
+		n, err := deleteRowsOfBatch(ctx, q, k, id)
+		if err != nil {
+			return n, err
+		}
+		return n, q.DeleteBatchRecord(ctx, id)
+	})
+}
+
+// removeRows runs a removal in a transaction and forgets the file of the kind when no row is left.
+func (s *Store) removeRows(ctx context.Context, k Kind, remove func(*sqlcgen.Queries) (int64, error)) (int, error) {
+	if k != KindOvertime && k != KindAttendance {
+		return 0, ErrUnknownKind
+	}
+	var removed int64
+	err := s.tx(ctx, func(q *sqlcgen.Queries) (err error) {
+		if removed, err = remove(q); err != nil {
+			return err
+		}
+		return forgetIfEmpty(ctx, q, k)
+	})
+	return int(removed), err
+}
+
+func deleteRowByID(ctx context.Context, q *sqlcgen.Queries, k Kind, id int64) (int64, error) {
+	if k == KindOvertime {
+		return q.DeleteOtRowByID(ctx, id)
+	}
+	return q.DeleteAttendanceRowByID(ctx, id)
+}
+
+func deleteRowsOfBatch(ctx context.Context, q *sqlcgen.Queries, k Kind, id int64) (int64, error) {
+	if k == KindOvertime {
+		return q.DeleteOtRowsOfBatch(ctx, id)
+	}
+	return q.DeleteAttendanceRowsOfBatch(ctx, id)
+}
+
+// forgetIfEmpty forgets the file of a kind and its batches when no row of the kind is left.
+func forgetIfEmpty(ctx context.Context, q *sqlcgen.Queries, k Kind) error {
+	if k == KindOvertime {
+		if err := q.ForgetOtBatchesIfEmpty(ctx); err != nil {
+			return err
+		}
+		return q.ForgetOtFileIfEmpty(ctx)
+	}
+	if err := q.ForgetAttendanceBatchesIfEmpty(ctx); err != nil {
+		return err
+	}
+	return q.ForgetAttendanceFileIfEmpty(ctx)
 }
 
 func clearRows(ctx context.Context, q *sqlcgen.Queries, k Kind) error {
@@ -156,11 +275,19 @@ func clearRows(ctx context.Context, q *sqlcgen.Queries, k Kind) error {
 	return q.DeleteAttendanceRows(ctx)
 }
 
-func insertRow(ctx context.Context, q *sqlcgen.Queries, k Kind, r Row) error {
+func insertRow(ctx context.Context, q *sqlcgen.Queries, k Kind, r Row, batch int64) error {
 	if k == KindOvertime {
-		return q.InsertOtRow(ctx, sqlcgen.InsertOtRowParams{Month: int64(r.Month), Data: r.Data})
+		return q.InsertOtRow(ctx, sqlcgen.InsertOtRowParams{Month: int64(r.Month), Data: r.Data, BatchID: batch})
 	}
-	return q.InsertAttendanceRow(ctx, sqlcgen.InsertAttendanceRowParams{Month: int64(r.Month), Data: r.Data})
+	return q.InsertAttendanceRow(ctx, sqlcgen.InsertAttendanceRowParams{Month: int64(r.Month), Data: r.Data, BatchID: batch})
+}
+
+// newBatch records an import and returns its id; an import that adds nothing has no batch (0).
+func newBatch(ctx context.Context, q *sqlcgen.Queries, k Kind, name string, rows int) (int64, error) {
+	if rows == 0 {
+		return 0, nil
+	}
+	return q.InsertBatch(ctx, sqlcgen.InsertBatchParams{Kind: string(k), Name: name, At: time.Now().UTC().Format(time.RFC3339)})
 }
 
 // Rows returns the rows of a kind in import order; month 0 means every month.
@@ -182,7 +309,7 @@ func (s *Store) Rows(ctx context.Context, k Kind, month int) ([]Row, error) {
 func mapRows(rows []sqlcgen.OtRow, err error) ([]Row, error) {
 	out := make([]Row, len(rows))
 	for i, r := range rows {
-		out[i] = Row{ID: r.ID, Month: int(r.Month), Data: r.Data, Conflict: r.Conflict}
+		out[i] = Row{ID: r.ID, Month: int(r.Month), Data: r.Data, Conflict: r.Conflict, BatchID: r.BatchID}
 	}
 	return out, err
 }
@@ -190,7 +317,7 @@ func mapRows(rows []sqlcgen.OtRow, err error) ([]Row, error) {
 func mapAttendance(rows []sqlcgen.AttendanceRow, err error) ([]Row, error) {
 	out := make([]Row, len(rows))
 	for i, r := range rows {
-		out[i] = Row{ID: r.ID, Month: int(r.Month), Data: r.Data, Conflict: r.Conflict}
+		out[i] = Row{ID: r.ID, Month: int(r.Month), Data: r.Data, Conflict: r.Conflict, BatchID: r.BatchID}
 	}
 	return out, err
 }

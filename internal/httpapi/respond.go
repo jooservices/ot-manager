@@ -33,7 +33,7 @@ func statusOf(err error) (int, string) {
 	case directory.IsValidation(err):
 		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, rules.ErrInvalid):
-		return http.StatusBadRequest, "Quy tắc OT không hợp lệ: mốc và hệ số phải lớn hơn 0, mốc ngày không quá 24 giờ, mốc năm không nhỏ hơn mốc tháng."
+		return http.StatusBadRequest, "Quy tắc OT không hợp lệ: " + rules.Reason(err)
 	case errors.Is(err, sample.ErrNeedDepartments):
 		return http.StatusBadRequest, "Hãy nạp phòng ban mẫu trước khi nạp nhân sự mẫu."
 	case errors.Is(err, store.ErrBadBackup):

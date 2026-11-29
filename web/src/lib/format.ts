@@ -9,6 +9,9 @@ export const hoursText = (minutes: number): string =>
 /** 375000 -> "375.000". */
 export const moneyText = (n: number): string => n.toLocaleString(vn);
 
+/** The whole number typed in a money box, ignoring the dots and anything else that is not a digit; 0 when empty. */
+export const moneyValue = (text: string): number => parseInt(text.replace(/\D/g, ""), 10) || 0;
+
 /** A decimal number with at most two digits after the comma. */
 export const numberText = (n: number): string => (Number.isInteger(n) ? String(n) : n.toLocaleString(vn, { maximumFractionDigits: 2 }));
 
@@ -80,12 +83,11 @@ export const fold = (s: string): string =>
 /** An Excel date serial as an ISO day, "2026-07-01". */
 export const serialIso = (serial: number): string => serialToDate(Math.floor(serial)).toISOString().slice(0, 10);
 
-/** A department name reduced to what identifies it: "Phòng Bảo trì" and "BẢO TRÌ" both become "bao tri". */
 /** A moment from the server (RFC 3339) as the person's local "dd/mm/yyyy hh:mm:ss". */
-export function timestampText(iso: string): string {
+export function timestampText(iso: string, seconds = true): string {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}${seconds ? `:${p(d.getSeconds())}` : ""}`;
 }
 
 /** The local calendar day of a moment from the server, as "yyyy-mm-dd". */
@@ -95,4 +97,5 @@ export function localDay(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** A department name reduced to what identifies it: "Phòng Bảo trì" and "BẢO TRÌ" both become "bao tri". */
 export const deptKey = (name: string): string => fold(name).replace(/^(phong|ban)\s+/, "").replace(/\s+/g, " ").trim();

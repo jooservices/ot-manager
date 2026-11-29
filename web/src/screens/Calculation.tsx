@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { Notice } from "../components/Dialog";
 import { Plain } from "../components/Plain";
-import { Head, Table } from "../components/Table";
+import { Head, IconButton, Table } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { hoursText, isoToVn, moneyText, weekdayNames } from "../lib/format";
-import { BAND_NAME, TYPE_NAME } from "../lib/ot";
+import { BAND_NAME, TYPE_NAME, coefText } from "../lib/ot";
 import { go } from "../lib/route";
 import { type Col, type Filter, showFiltered, uniq } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
@@ -53,7 +53,7 @@ function detailCols(addPerson: (name: string) => void): Col<DetailRow>[] {
   return [
     { label: "#", cls: "num", cell: (_r, n) => String(n) },
     { label: "Mã NV", sort: (r) => r.code || "~", cell: (r) => r.code || "—" },
-    { label: "Họ và Tên", sort: (r) => r.name, cell: (r) => r.name },
+    { label: "Họ và Tên", sort: (r) => r.name, cell: (r) => (r.employeeId ? r.name : <>{r.name} <IconButton label={`Thêm nhân sự ${r.name}`} icon="add" onClick={() => addPerson(r.name)} /></>) },
     { label: "Phòng", sort: (r) => r.deptName, cell: (r) => r.deptName || "—" },
     { label: "Ngày", sort: (r) => r.day, cell: (r) => `${isoToVn(r.day)} · ${weekdayNames[r.weekday]}` },
     { label: "Giờ duyệt", sort: (r) => r.start, cell: (r) => `${r.start}–${r.end}` },
@@ -72,7 +72,6 @@ function detailCols(addPerson: (name: string) => void): Col<DetailRow>[] {
         <>
           <span className={r.status ? "chip bad" : "muted"}>{r.note}</span>
           {r.late && <> <span className="chip wait">Đăng ký nộp sau</span></>}
-          {r.status === "Không tìm thấy nhân sự" && <> <button className="link" type="button" onClick={() => addPerson(r.name)}>Thêm nhân sự</button></>}
         </>
       ),
     },
@@ -98,7 +97,7 @@ const segmentCols: Col<SegmentRow>[] = [
   { label: "Khung giờ", cell: (s) => BAND_NAME[s.band] as string },
   { label: "Loại ngày", cell: (s) => TYPE_NAME[s.type] as string },
   { label: "Giờ", cell: (s) => hoursText(s.minutes) },
-  { label: "Hệ số", cell: (s) => s.coef.toLocaleString("vi-VN") },
+  { label: "Hệ số", cell: (s) => coefText(s.coef) },
   { label: "Vượt ngày", cell: (s) => hoursText(s.dayExcess) },
   { label: "Vượt tháng", cell: (s) => hoursText(s.monthExcess) },
   { label: "Vượt năm", cell: (s) => hoursText(s.yearExcess) },

@@ -90,3 +90,47 @@ func TestErrors(t *testing.T) {
 		t.Errorf("put encoding error: %v", err)
 	}
 }
+
+func TestValidateRefusesValuesThatCannotBeRight(t *testing.T) {
+	cases := map[string]func(*Settings){
+		"standard hours 2700":  func(s *Settings) { s.StandardHours = 2700 },
+		"coefficient below 1":  func(s *Settings) { s.Coefficients.Ordinary[0] = 0.1 },
+		"coefficient above 10": func(s *Settings) { s.Coefficients.Holiday[3] = 100 },
+		"month below day cap":  func(s *Settings) { s.MonthCapHours = 2 },
+		"month over 1.5 std":   func(s *Settings) { s.MonthCapHours = 400; s.YearCapHours = 400 },
+		"year over 12 months":  func(s *Settings) { s.YearCapHours = 1000 },
+	}
+	for name, change := range cases {
+		s := Default()
+		change(&s)
+		err := s.Validate()
+		if !errors.Is(err, ErrInvalid) || Reason(err) == "" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	s := Default()
+	s.StandardHours = 176
+	if err := s.Validate(); err != nil {
+		t.Errorf("176 standard hours is fine: %v", err)
+	}
+}
+
+func TestReasonOfAnEngineErrorIsTheGeneralOne(t *testing.T) {
+	s := Default()
+	s.DayCapHours.Ordinary = 30
+	err := s.Validate()
+	if !errors.Is(err, ErrInvalid) || Reason(err) == "" {
+		t.Fatalf("day cap: %v", err)
+	}
+	if problem := Reason(errors.New("x")); problem == "" {
+		t.Error("an unknown error still has a reason")
+	}
+}
+
+func TestAProblemIsOnlyTheInvalidRulesError(t *testing.T) {
+	s := Default()
+	s.StandardHours = 0
+	if errors.Is(s.Validate(), errors.New("something else")) {
+		t.Error("a problem must not match other errors")
+	}
+}

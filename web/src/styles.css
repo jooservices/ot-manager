@@ -68,7 +68,6 @@ main > :last-child { margin-bottom: 0; }
 
 /* ---- toolbar, filters, pager (identical on every table) ---- */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp3); padding: var(--sp3) var(--sp4); border-bottom: 1px solid var(--border); }
-.toolbar .count { margin-left: auto; color: var(--muted); font-size: var(--fs-small); }
 .search { position: relative; flex: 1 1 220px; max-width: 360px; }
 .search svg { position: absolute; left: var(--sp3); top: 8px; color: var(--muted); }
 .search input { width: 100%; height: var(--ctl-h); padding: 0 var(--sp3) 0 38px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); }
@@ -231,7 +230,8 @@ th.pin1, th.pin2, th.pin3 { z-index: 3; }
 
 /* ---- additions for the real application (same tokens, same look) ---- */
 .menu { max-height: min(70vh, 560px); }
-.rowchk { display: inline-flex; align-items: center; gap: var(--sp2); }
+.rowchk { display: inline-flex; align-items: center; gap: var(--sp2); line-height: 1; }
+.rowchk input { margin: 0; flex: none; }
 .rowchk input, th .selall { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
 th .plain.selhead { gap: var(--sp2); }
 .selbar { display: inline-flex; align-items: center; gap: var(--sp2); color: var(--muted); font-size: var(--fs-small); }
@@ -256,3 +256,18 @@ tbody tr.click { cursor: pointer; }
 tbody tr.click:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 tbody tr.conflict td { background: color-mix(in srgb, var(--wait-bg) 70%, var(--surface)); }
 tbody tr.conflict:hover td { background: color-mix(in srgb, var(--wait-bg) 90%, var(--wait-fg)); }
+
+/* A date typed as dd/mm/yyyy with a calendar button */
+.datefield { display: inline-flex; align-items: center; gap: var(--sp1); position: relative; }
+.datefield input.cellin { width: 118px; }
+.datefield .datepick { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.fld .datefield input:not(.datepick) { flex: 1; }
+.dialog ul.scroll { max-height: 40vh; overflow: auto; }
+.selbar { padding: var(--sp2) var(--sp4); background: var(--primary-soft); color: var(--text); font-size: var(--fs-small); text-align: center; }
+tbody tr.fresh td:first-child { box-shadow: inset 3px 0 0 var(--ok-fg); }
+tbody tr.fresh.conflict td:first-child { box-shadow: inset 3px 0 0 var(--wait-fg); }
+.legend { display: flex; gap: var(--sp4); flex-wrap: wrap; padding: var(--sp2) var(--sp4); color: var(--muted); font-size: var(--fs-small); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: var(--sp1); vertical-align: middle; }
+.legend i.new { background: var(--ok-fg); }
+.legend i.diff { background: var(--wait-fg); }
+.editgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp2) var(--sp4); max-height: 60vh; overflow: auto; }

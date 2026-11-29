@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
+import { MoneyInput } from "../components/MoneyInput";
 import { Confirm, Dialog } from "../components/Dialog";
 import { RowActions } from "../components/RowActions";
 import { Head, Table } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
-import { moneyText } from "../lib/format";
+import { moneyText, moneyValue } from "../lib/format";
 import { type Col, type Filter, showFiltered } from "../lib/tableLogic";
 import { go } from "../lib/route";
 import { useApp, useData } from "../state/AppState";
@@ -12,7 +13,6 @@ import { useDeletion } from "../state/useDeletion";
 import type { DepartmentView, Employee } from "../types";
 
 const nextCode = (d: DepartmentView) => `${d.key}${String(d.seq + 1).padStart(3, "0")}`;
-const digits = (text: string): number => parseInt(text.replace(/\D/g, ""), 10) || 0;
 
 /** What the code hint under the department says, as in the design. */
 function codeHint(employee: Employee | null, dept: DepartmentView | undefined, departments: DepartmentView[]): string {
@@ -66,10 +66,10 @@ function EmployeeDialog({ employee, prefill, prefillDept, onClose }: { employee:
         </select>
         <small className={warn ? "warn" : undefined}>{codeHint(employee, dept, departments)}</small>
       </label>
-      <label className="fld">Lương tháng (đ)<input name="salary" type="number" min={0} step={100000} value={salary} onChange={(e) => setSalary(e.target.value)} /></label>
+      <label className="fld">Lương tháng (đ)<MoneyInput name="salary" value={salary} onChange={setSalary} /></label>
       <label className="fld">
         Lương giờ (đ)
-        <input name="hourly" type="number" min={0} step={1000} value={hourly} onChange={(e) => setHourly(e.target.value)} />
+        <MoneyInput name="hourly" value={hourly} onChange={setHourly} />
         <small>Để trống để tự tính = lương tháng ÷ {standard}</small>
       </label>
     </Dialog>
@@ -95,7 +95,7 @@ export function People({ initial }: { initial: Record<string, string> }) {
     <input
       key={`${e.id}${field}${value}`} className="cellin sm" type="text" inputMode="numeric" defaultValue={moneyText(value)} aria-label={`${label} của ${e.name}`}
       onBlur={(ev) => {
-        const n = digits(ev.target.value);
+        const n = moneyValue(ev.target.value);
         if (n !== (field === "salary" ? e.salary : hourlyOf(e))) void change(e, { [field]: n });
         else ev.target.value = moneyText(value);
       }}
@@ -112,7 +112,8 @@ export function People({ initial }: { initial: Record<string, string> }) {
     { label: "Lương giờ (đ)", cls: "num", sort: hourlyOf, cell: (e) => numberInput(e, "hourly", hourlyOf(e), "Lương giờ") },
     {
       label: "Nguồn lương giờ",
-      cell: (e) => (e.hourly ? (<><span className="chip wait">Sửa tay</span> <button className="link" type="button" onClick={() => void change(e, { hourly: 0 })}>Về tự tính</button></>) : <span className="chip ok">Tự tính</span>),
+      tip: `Tự tính = lương tháng ÷ ${standard} giờ chuẩn (đổi số giờ chuẩn trong Quy tắc OT). Sửa tay = số đã nhập trực tiếp.`,
+      cell: (e) => (e.hourly ? (<><span className="chip wait">Sửa tay</span> <span className="muted">(tự tính {moneyText(Math.round(e.salary / standard))})</span> <button className="link" type="button" onClick={() => void change(e, { hourly: 0 })}>Về tự tính</button></>) : <span className="chip neutral" title={`${moneyText(e.salary)} ÷ ${standard} = ${moneyText(Math.round(hourlyOf(e)))}`}>Tự tính</span>),
     },
     {
       label: "Thao tác",

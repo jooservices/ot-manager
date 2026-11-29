@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"strings"
@@ -222,3 +223,67 @@ func TestAResolveThatCannotBeRead(t *testing.T) {
 	testkit.NoError(t, st.AddRows(ctx, store.KindOvertime, "y", nil, map[int64]string{id: "{"}))
 	testkit.Fails(t, "bad offer", New(st).Resolve(ctx, store.KindOvertime, id, true))
 }
+
+func TestSelectedRowsAndTheLastImportCanBeRemoved(t *testing.T) {
+	st := newStore(t)
+	svc := New(st)
+	_, err := svc.UndoLast(ctx, store.KindOvertime)
+	testkit.Eq(t, "nothing to undo", directory.IsValidation(err), true)
+	testkit.Must(svc.Import(ctx, store.KindOvertime, "a.xls", otFile(rowAt("An", 0.8)))).At(t)
+	testkit.Must(svc.Import(ctx, store.KindOvertime, "b.xls", otFile(rowAt("Bình", 0.8), rowAt("Chi", 0.8)))).At(t)
+	n := testkit.Must(svc.UndoLast(ctx, store.KindOvertime)).At(t)
+	testkit.Eq(t, "the latest import goes", [2]int{n, len(testkit.Must(st.Rows(ctx, store.KindOvertime, 0)).At(t))}, [2]int{2, 1})
+	_, err = svc.DeleteRows(ctx, store.KindOvertime, nil)
+	testkit.Eq(t, "nothing selected", directory.IsValidation(err), true)
+	id := testkit.Must(st.Rows(ctx, store.KindOvertime, 0)).At(t)[0].ID
+	testkit.Eq(t, "selected", testkit.Must(svc.DeleteRows(ctx, store.KindOvertime, []int64{id})).At(t), 1)
+	testkit.NoError(t, st.Close())
+	_, err = svc.UndoLast(ctx, store.KindOvertime)
+	testkit.Fails(t, "batches unreadable", err)
+}
+
+func TestARowCanBeEditedAndIsCheckedLikeAFileRow(t *testing.T) {
+	st := newStore(t)
+	svc := New(st)
+	testkit.Must(svc.Import(ctx, store.KindOvertime, "a.xls", otFile(rowAt("An", 0.8)))).At(t)
+	id := testkit.Must(st.Rows(ctx, store.KindOvertime, 0)).At(t)[0].ID
+	edited := rowAt("An", 0.9)
+	edited[fileimport.OTDate] = 46235.0
+	testkit.NoError(t, svc.EditRow(ctx, store.KindOvertime, id, edited))
+	row := testkit.Must(st.Row(ctx, store.KindOvertime, id)).At(t)
+	testkit.Eq(t, "stored", [2]any{strings.Contains(row.Data, "0.9"), row.Month}, [2]any{true, 202608})
+	bad := rowAt("An", 0.9)
+	bad[fileimport.OTStart] = "x"
+	err := svc.EditRow(ctx, store.KindOvertime, id, bad)
+	testkit.Eq(t, "refused in words", [2]any{directory.IsValidation(err), err.Error()}, [2]any{true, "giờ Bắt đầu không hợp lệ."})
+	short := svc.EditRow(ctx, store.KindOvertime, id, []any{1})
+	testkit.Eq(t, "wrong number of cells", directory.IsValidation(short), true)
+	testkit.ErrIs(t, "missing", svc.EditRow(ctx, store.KindOvertime, 999, edited), store.ErrNotFound)
+	testkit.ErrIs(t, "unreadable people", New(brokenStore{st}).EditRow(ctx, store.KindOvertime, id, edited), errBoom)
+}
+
+func TestEditingAnAttendanceRowKeepsItsDepartmentAndTolerantStoredRows(t *testing.T) {
+	st := newStore(t)
+	svc := New(st)
+	cols := len(fileimport.Columns(store.KindAttendance))
+	cells := make([]any, cols)
+	cells[fileimport.AttCode], cells[fileimport.AttDate] = "BTR001", 46204.0
+	stored := append(append([]any{}, cells...), "BẢO TRÌ")
+	data := testkit.Must(json.Marshal(stored)).At(t)
+	testkit.NoError(t, st.AddRows(ctx, store.KindAttendance, "a", []store.Row{{Month: 202607, Data: string(data)}, {Month: 202607, Data: `["BTR002"]`}, {Month: 1, Data: "{"}}, nil))
+	rows := testkit.Must(st.Rows(ctx, store.KindAttendance, 0)).At(t)
+	edited := append([]any{}, cells...)
+	edited[fileimport.AttIn], edited[fileimport.AttOut] = 0.3, 0.7
+	testkit.NoError(t, svc.EditRow(ctx, store.KindAttendance, rows[0].ID, edited))
+	got := testkit.Must(st.Row(ctx, store.KindAttendance, rows[0].ID)).At(t).Data
+	testkit.Eq(t, "department kept", strings.HasSuffix(got, `"BẢO TRÌ"]`), true)
+	edited[fileimport.AttCode] = "BTR002"
+	testkit.NoError(t, svc.EditRow(ctx, store.KindAttendance, rows[1].ID, edited))
+	testkit.Fails(t, "corrupt stored row", svc.EditRow(ctx, store.KindAttendance, rows[2].ID, edited))
+	broken := New(failUpdate{st})
+	testkit.ErrIs(t, "update fails", broken.EditRow(ctx, store.KindAttendance, rows[0].ID, edited), errBoom)
+}
+
+type failUpdate struct{ Store }
+
+func (failUpdate) UpdateRow(context.Context, store.Kind, store.Row) error { return errBoom }

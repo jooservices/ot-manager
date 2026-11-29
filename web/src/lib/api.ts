@@ -1,4 +1,4 @@
-import type { FileData, LogEntry, Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Settings } from "../types";
+import type { Cell, FileData, LogEntry, Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Settings } from "../types";
 
 /** An error the server explained in words for the user. */
 export class ApiError extends Error {
@@ -59,6 +59,9 @@ export const api = {
   importFile: (kind: FileKind, name: string, rows: unknown[][]) => json<ImportResult>("POST", `/api/files/${kind}`, { name, rows }),
   clearFile: (kind: FileKind) => json<void>("DELETE", `/api/files/${kind}`),
   fileRows: (kind: FileKind, month: number) => json<FileData>("GET", `/api/data/${kind}?month=${month}`),
+  deleteRows: (kind: FileKind, ids: number[]) => json<{ deleted: number }>("DELETE", `/api/data/${kind}/rows`, { ids }).then((r) => r.deleted),
+  undoImport: (kind: FileKind) => json<{ deleted: number }>("POST", `/api/data/${kind}/undo`).then((r) => r.deleted),
+  editRow: (kind: FileKind, id: number, cells: Cell[]) => json<void>("PUT", `/api/data/${kind}/${id}`, { cells }),
   resolveRow: (kind: FileKind, id: number, useFile: boolean) => json<void>("POST", `/api/data/${kind}/${id}/resolve`, { useFile }),
   calculation: (month: number) => json<Report>("GET", `/api/calculation?month=${month}`),
   seed: (part: SeedPart) => json<void>("POST", `/api/seed/${part}`),

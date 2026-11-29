@@ -1,23 +1,30 @@
 import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Confirm, Findings, Notice } from "../components/Dialog";
+import { RowActions } from "../components/RowActions";
 import { Head, IconButton, Table } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { attendanceVisible, columnTypes } from "../lib/columns";
 import { fileProblems, readSheet } from "../lib/excel";
-import { type CellType, cellText, deptKey, fold, serialIso } from "../lib/format";
+import { type CellType, cellText, deptKey, fold, serialIso, timestampText } from "../lib/format";
 import { go } from "../lib/route";
 import { type Col, type Filter, uniq } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
 import { DepartmentDialog } from "./Departments";
 import { RowConflict } from "./RowConflict";
+import { RowDetail } from "./RowDetail";
+import { RowEdit } from "./RowEdit";
 import { EmployeeDialog } from "./People";
-import type { DepartmentView, Employee, FileData, FileKind, ImportResult, Row, RowConflict as Conflict } from "../types";
+import type { DepartmentView, Employee, FileData, FileKind, ImportBatch, ImportResult, Row, RowConflict as Conflict } from "../types";
 
 const TITLES: Record<FileKind, { title: string; sub: string; part: "ot" | "bcc" }> = {
   ot: { title: "Duyệt OT", sub: "Danh sách đăng ký OT đã duyệt, đúng như trong file.", part: "ot" },
   bcc: { title: "Chấm công", sub: "Chấm công từng ngày, đúng như trong file.", part: "bcc" },
 };
+const EMPTY: FileData = { rows: [], ids: [], batchIds: [], batches: [], conflicts: [] };
+/** Columns the file does not have: they stay visible whatever the person hides. */
+const KEPT = ["#", "Lần nhập", "Đối chiếu", "Thao tác"];
+type Origin = { id: number; batch: number };
 const GROUP = 54; // the department heading the attendance row sat under, kept after the 54 columns
 
 const chip = (text: string) => <span className={`chip ${text === "Đã duyệt" ? "ok" : text === "Từ chối" ? "bad" : "wait"}`}>{text}</span>;
@@ -29,8 +36,6 @@ export interface Lookup {
   addPerson: (row: Row) => void;
   addDept: (unit: string) => void;
 }
-
-const plus = (label: string, onClick: () => void) => <button className="ibtn" type="button" title={label} aria-label={label} onClick={onClick}><Icon name="add" /></button>;
 
 /** A cell of a row; a row shorter than the header has empty cells at the end. */
 const cellOf = (r: Row, i: number) => r[i] ?? "";
@@ -50,9 +55,9 @@ export function fileColumns(kind: FileKind, header: string[], lookup: Lookup): C
         if (label === "Trạng thái") return chip(text);
         if (label === "Họ và Tên") {
           const e = lookup.person(r);
-          return e ? <button className="link plain" type="button" onClick={() => go("tinh-ot-chi-tiet", { emp: String(e.id) })}>{text}</button> : <>{text} {plus(`Thêm nhân sự ${text}`, () => lookup.addPerson(r))}</>;
+          return e ? <button className="link plain" type="button" onClick={() => go("tinh-ot-chi-tiet", { emp: String(e.id) })}>{text}</button> : <>{text} <IconButton label={`Thêm nhân sự ${text}`} icon="add" onClick={() => lookup.addPerson(r)} /></>;
         }
-        if (label === "Đơn Vị" && text && !lookup.hasDept(text)) return <>{text} {plus(`Thêm phòng ban ${text}`, () => lookup.addDept(text))}</>;
+        if (label === "Đơn Vị" && text && !lookup.hasDept(text)) return <>{text} <IconButton label={`Thêm phòng ban ${text}`} icon="add" onClick={() => lookup.addDept(text)} /></>;
         if (type === "num") return r[i] === 0 ? <span className="muted">0</span> : text;
         return text.length > 36 ? <span className="ell" title={text}>{text}</span> : text;
       },
@@ -82,12 +87,16 @@ export function FileScreen({ kind }: { kind: FileKind }) {
   const app = useApp();
   const boot = useData();
   const { say } = app;
-  const [data, setData] = useState<FileData>({ rows: [], conflicts: [] });
+  const [data, setData] = useState<FileData>(EMPTY);
   const [deciding, setDeciding] = useState<Conflict | null>(null);
+  const [viewing, setViewing] = useState<Row | null>(null);
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [deleting, setDeleting] = useState<Row | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [removing, setRemoving] = useState<"selected" | "last" | null>(null);
   const { rows } = data;
   const [result, setResult] = useState<{ name: string; outcome: ImportResult } | null>(null);
   const [problems, setProblems] = useState<{ name: string; list: string[] } | null>(null);
-  const [clearing, setClearing] = useState(false);
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const state = boot.files[kind];
@@ -96,7 +105,7 @@ export function FileScreen({ kind }: { kind: FileKind }) {
   useEffect(() => {
     let live = true;
     if (state.loaded) api.fileRows(kind, 0).then((r) => live && setData(r)).catch((e: unknown) => live && say(String(e)));
-    else setData({ rows: [], conflicts: [] });
+    else setData(EMPTY);
     return () => { live = false; };
   }, [kind, boot, state.loaded, say]);
 
@@ -113,14 +122,45 @@ export function FileScreen({ kind }: { kind: FileKind }) {
     };
   }, [kind, boot.employees, boot.departments]);
   const conflictOf = useMemo(() => new Map(data.conflicts.map((c) => [rows[c.index] as Row, c])), [data.conflicts, rows]);
+  const batchOf = useMemo(() => new Map(data.batches.map((b) => [b.id, b])), [data.batches]);
+  const latest = data.batches.length ? (data.batches[data.batches.length - 1] as ImportBatch) : undefined;
+  const origin = useMemo(() => new Map(rows.map((r, i) => [r, { id: data.ids[i] as number, batch: data.batchIds[i] as number }])), [rows, data.ids, data.batchIds]);
   const cols = useMemo(() => {
-    const base = fileColumns(kind, header, lookup);
+    const imported: Col<Row> = {
+      label: "Lần nhập", sort: (r) => (origin.get(r) as Origin).batch,
+      cell: (r) => {
+        const b = batchOf.get((origin.get(r) as Origin).batch);
+        if (!b) return <span className="muted">Trước đây</span>;
+        return <>{b.name} · {timestampText(b.at, false)}{b.id === latest?.id && <> <span className="chip ok">Mới</span></>}</>;
+      },
+    };
     const compare: Col<Row> = { label: "Đối chiếu", cell: (r) => { const c = conflictOf.get(r); return c ? <IconButton label="So sánh với file đã nhập" icon="warn" onClick={() => setDeciding(c)} /> : null; } };
-    return conflictOf.size ? [...base, compare] : base;
-  }, [kind, header, lookup, conflictOf]);
-  const hidden = useMemo(() => (kind === "bcc" ? cols.map((c) => c.label).filter((l) => !attendanceVisible.includes(l) && l !== "#") : []), [kind, cols]);
-  const filters = useMemo(() => filtersOf(kind, header, rows), [kind, header, rows]);
-  const index = useMemo(() => new Map(rows.map((r, i) => [r, i])), [rows]);
+    const actions: Col<Row> = { label: "Thao tác", cell: (r) => <RowActions onEdit={() => setEditing(r)} onDelete={() => setDeleting(r)} /> };
+    return [...fileColumns(kind, header, lookup), imported, ...(conflictOf.size ? [compare] : []), actions];
+  }, [kind, header, lookup, conflictOf, origin, batchOf, latest]);
+  const hidden = useMemo(() => (kind === "bcc" ? cols.map((c) => c.label).filter((l) => !attendanceVisible.includes(l) && !KEPT.includes(l)) : []), [kind, cols]);
+  const filters = useMemo<Filter<Row>[]>(() => [
+    ...filtersOf(kind, header, rows),
+    { label: "Lần nhập", options: () => data.batches.map((b): [string, string] => [String(b.id), `${b.name} · ${timestampText(b.at, false)} (${b.rows} dòng)`]), test: (r, v) => String((origin.get(r) as Origin).batch) === v },
+  ], [kind, header, rows, data.batches, origin]);
+
+  const removeOne = async () => {
+    const row = deleting as Row;
+    setDeleting(null);
+    const error = await app.run("Đang xóa…", async () => { await api.deleteRows(kind, [(origin.get(row) as Origin).id]); await app.reload(); });
+    say(error || "Đã xóa dòng.");
+  };
+  const remove = async () => {
+    const what = removing;
+    setRemoving(null);
+    let deleted = 0;
+    const error = await app.run("Đang xóa…", async () => {
+      deleted = what === "last" ? await api.undoImport(kind) : await api.deleteRows(kind, [...selected].map(Number));
+      await app.reload();
+    });
+    setSelected(new Set());
+    say(error || `Đã xóa ${deleted} dòng.`);
+  };
 
   const take = async (file: File | undefined) => {
     if (!file) return;
@@ -140,11 +180,6 @@ export function FileScreen({ kind }: { kind: FileKind }) {
     setOver(false);
     void take(e.dataTransfer.files[0]);
   };
-  const clear = async () => {
-    setClearing(false);
-    const error = await app.run("Đang xóa file…", async () => { await api.clearFile(kind); await app.reload(); });
-    say(error || "Đã xóa file.");
-  };
   const sample = async () => {
     const error = await app.run("Đang nạp dữ liệu mẫu…", async () => { await api.seed(TITLES[kind].part); await app.reload(); });
     say(error || "Đã nạp dữ liệu mẫu.");
@@ -158,8 +193,8 @@ export function FileScreen({ kind }: { kind: FileKind }) {
           <div className="filebar">
             <div className="fileicon"><Icon name="file" /></div>
             <div className="fileinfo"><b>{state.name}</b><span>{state.rows} dòng · {header.length} cột</span></div>
-            <IconButton label="Nhập thêm file" icon="upload" onClick={() => picker.current?.click()} />
-            <IconButton label="Xóa file" icon="del" danger onClick={() => setClearing(true)} />
+            <button className="btn" type="button" onClick={() => picker.current?.click()}><Icon name="upload" />Nhập thêm file</button>
+            <button className="btn danger" type="button" disabled={latest === undefined} onClick={() => setRemoving("last")}><Icon name="del" />Xóa lần nhập vừa rồi</button>
           </div>
         ) : (
           <div className={`drop${over ? " over" : ""}`} onDragEnter={(e) => { e.preventDefault(); setOver(true); }} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
@@ -167,14 +202,27 @@ export function FileScreen({ kind }: { kind: FileKind }) {
             <h3>Kéo thả file Excel vào đây</h3>
             <p>Nhận .xls, .xlsx, .xlsm và .xlsb. Hệ thống kiểm tra file trước khi nhập.</p>
             <button className="btn primary" type="button" onClick={() => picker.current?.click()}><Icon name="upload" />Chọn file</button>
-            <button className="btn" type="button" onClick={() => void sample()}>Dùng dữ liệu mẫu</button>
+            <button className="btn" type="button" onClick={() => void sample()}><Icon name="data" />Dùng dữ liệu mẫu</button>
           </div>
         )}
         <input ref={picker} type="file" hidden accept=".xls,.xlsx,.xlsm,.xlsb" aria-label="Chọn file Excel" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
       </section>
-      <section className="card">
-        <Table id={kind === "ot" ? "duyet-ot" : "cham-cong"} label={TITLES[kind].title} cols={cols} rows={rows} rowKey={(r) => String(index.get(r))} text={(r) => r.map((c) => String(c ?? "")).join(" ")} filters={filters} chooser hidden={hidden} pin={3} rowClass={(r) => (conflictOf.has(r) ? "conflict" : "")} />
-      </section>
+      {state.loaded && (
+        <section className="card">
+          <Table
+            id={kind === "ot" ? "duyet-ot" : "cham-cong"} label={TITLES[kind].title} cols={cols} rows={rows} rowKey={(r) => String((origin.get(r) as Origin).id)} text={(r) => r.map((c) => String(c ?? "")).join(" ")}
+            filters={filters} chooser hidden={hidden} pin={3} onRowClick={setViewing} select={{ selected, onChange: (s) => setSelected(s) }}
+            rowClass={(r) => [conflictOf.has(r) ? "conflict" : "", (origin.get(r) as Origin).batch === latest?.id ? "fresh" : ""].filter(Boolean).join(" ")}
+            toolbar={selected.size > 0 && <button className="btn danger" type="button" onClick={() => setRemoving("selected")}><Icon name="del" />Xóa đã chọn ({selected.size})</button>}
+          />
+          {(latest !== undefined || conflictOf.size > 0) && (
+            <div className="legend">
+              {latest !== undefined && <span><i className="new" />Dòng của lần nhập vừa rồi</span>}
+              {conflictOf.size > 0 && <span><i className="diff" />Khác với file đã nhập sau</span>}
+            </div>
+          )}
+        </section>
+      )}
       {problems && (
         <Notice title="Không thể xử lý file" onClose={() => setProblems(null)}>
           <p>Tệp: <b>{problems.name}</b></p>
@@ -195,7 +243,16 @@ export function FileScreen({ kind }: { kind: FileKind }) {
       {deciding && <RowConflict kind={kind} header={header} id={deciding.id} current={rows[deciding.index] as Row} offered={deciding.offered} onClose={() => setDeciding(null)} />}
       {adding?.type === "person" && <EmployeeDialog employee={null} prefill={adding.name} prefillDept={adding.dept} onClose={() => setAdding(null)} />}
       {adding?.type === "dept" && <DepartmentDialog department={null} prefill={adding.unit} onClose={() => setAdding(null)} />}
-      {clearing && <Confirm title="Xóa file" onClose={() => setClearing(false)} onYes={() => void clear()}>Xóa file “{state.name}” và {state.rows} dòng dữ liệu? Thao tác này không hoàn tác.</Confirm>}
+      {editing && <RowEdit kind={kind} header={header} id={(origin.get(editing) as Origin).id} row={editing} onClose={() => setEditing(null)} />}
+      {deleting && <Confirm title="Xóa dòng" onClose={() => setDeleting(null)} onYes={() => void removeOne()}>Xóa dòng này của {TITLES[kind].title}? Thao tác này không hoàn tác.</Confirm>}
+      {viewing && <RowDetail kind={kind} header={header} row={viewing} batch={batchOf.get((origin.get(viewing) as Origin).batch)} onClose={() => setViewing(null)} />}
+      {removing && (
+        <Confirm title={removing === "last" ? "Xóa lần nhập vừa rồi" : "Xóa các dòng đã chọn"} onClose={() => setRemoving(null)} onYes={() => void remove()}>
+          {removing === "last" && latest
+            ? `Xóa ${latest.rows} dòng của lần nhập file “${latest.name}” lúc ${timestampText(latest.at, false)}? Các dòng nhập từ trước không bị ảnh hưởng. Thao tác này không hoàn tác.`
+            : `Xóa ${selected.size} dòng đã chọn của ${TITLES[kind].title}? Thao tác này không hoàn tác.`}
+        </Confirm>
+      )}
     </>
   );
 }

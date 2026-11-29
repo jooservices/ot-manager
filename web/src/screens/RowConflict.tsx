@@ -1,8 +1,8 @@
 import { Notice } from "../components/Dialog";
 import { Plain } from "../components/Plain";
+import { Icon } from "../icons";
 import { api } from "../lib/api";
-import { columnTypes } from "../lib/columns";
-import { type CellType, cellText } from "../lib/format";
+import { shownCell } from "../lib/columns";
 import type { Col } from "../lib/tableLogic";
 import { useApp } from "../state/AppState";
 import type { FileKind, Row } from "../types";
@@ -15,9 +15,10 @@ interface Difference {
 
 /** The columns in which the row a file offered differs from the stored row, as the table would show them. */
 export function differences(kind: FileKind, header: string[], current: Row, offered: Row): Difference[] {
-  const types = columnTypes(kind);
-  const show = (row: Row, i: number) => cellText(types[i] as CellType, row[i] ?? "") || "—";
-  return header.flatMap((column, i) => (show(current, i) === show(offered, i) ? [] : [{ column, current: show(current, i), offered: show(offered, i) }]));
+  return header.flatMap((column, i) => {
+    const [now, then] = [shownCell(kind, i, current), shownCell(kind, i, offered)];
+    return now === then ? [] : [{ column, current: now, offered: then }];
+  });
 }
 
 const cols: Col<Difference>[] = [
@@ -39,8 +40,8 @@ export function RowConflict({ kind, header, id, current, offered, onClose }: { k
       <p>File đã nhập sau có một dòng trùng với dòng này nhưng khác nội dung. Dòng hiện có được giữ nguyên cho đến khi anh chọn.</p>
       <Plain label="Khác biệt" cols={cols} rows={differences(kind, header, current, offered)} />
       <p>
-        <button className="btn" type="button" onClick={() => void decide(false)}>Giữ dòng hiện có</button>{" "}
-        <button className="btn primary" type="button" onClick={() => void decide(true)}>Dùng dòng trong file</button>
+        <button className="btn" type="button" onClick={() => void decide(false)}><Icon name="undo" />Giữ dòng hiện có</button>{" "}
+        <button className="btn primary" type="button" onClick={() => void decide(true)}><Icon name="check" />Dùng dòng trong file</button>
       </p>
     </Notice>
   );

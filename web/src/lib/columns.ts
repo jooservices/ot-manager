@@ -1,5 +1,5 @@
-import type { CellType } from "./format";
-import type { FileKind } from "../types";
+import { type CellType, cellText } from "./format";
+import type { FileKind, Row } from "../types";
 
 // The column types of the two Excel files (the header comes from the server).
 
@@ -17,6 +17,9 @@ const attendanceTypes = (): CellType[] => {
 const bccTypes = attendanceTypes();
 
 /** The type of each column of a file; the attendance file has one more text column, the department group. */
+/** A cell of a stored row the way the tables show it; "—" when it is empty. */
+export const shownCell = (kind: FileKind, i: number, row: Row): string => cellText(columnTypes(kind)[i] as CellType, row[i] ?? "") || "—";
+
 export const columnTypes = (kind: FileKind): CellType[] => (kind === "ot" ? otTypes : [...bccTypes, "text"]);
 
 /** The attendance columns shown by default; the others are in the column chooser. */

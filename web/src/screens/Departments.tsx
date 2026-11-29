@@ -13,10 +13,9 @@ import type { DepartmentView } from "../types";
 
 const restChips = (d: DepartmentView) => (
   <span className="chips">
-    {d.satOff || d.sunOff ? (<>{d.satOff && <span className="chip neutral">Thứ Bảy</span>}{d.sunOff && <span className="chip neutral">Chủ nhật</span>}</>) : <span className="chip neutral">Không có</span>}
+    {d.satOff || d.sunOff ? (<>{d.satOff && <span className="chip wait">Thứ Bảy</span>}{d.sunOff && <span className="chip bad">Chủ nhật</span>}</>) : <span className="chip neutral">Không có</span>}
   </span>
 );
-const workText = (d: DepartmentView) => (d.satOff && d.sunOff ? "Thứ Hai đến thứ Sáu" : d.sunOff ? "Thứ Hai đến thứ Bảy" : d.satOff ? "Thứ Hai đến thứ Sáu, Chủ nhật" : "Cả tuần");
 
 /** The dialog to add or edit a department; `prefill` starts a new one from a name found in a file. */
 export function DepartmentDialog({ department, prefill, onClose }: { department: DepartmentView | null; prefill?: string; onClose: () => void }) {
@@ -76,7 +75,6 @@ export function Departments() {
     { label: "Key", sort: (d) => d.key, cell: (d) => <b>{d.key}</b> },
     { label: "Tên phòng", sort: (d) => d.name, cell: (d) => d.name },
     { label: "Ngày nghỉ", sort: (d) => `${d.satOff ? 1 : 0}${d.sunOff ? 1 : 0}`, cell: restChips },
-    { label: "Ngày làm việc", sort: workText, cell: workText },
     {
       label: "Số nhân sự", cls: "num", sort: (d) => d.people,
       cell: (d) => (d.people ? <button className="link plain" type="button" onClick={() => go("nhan-su", { dept: String(d.id) })}>{d.people}</button> : "0"),

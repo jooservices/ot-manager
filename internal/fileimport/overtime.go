@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	OTName, OTStatus, OTDate, OTStart, OTEnd, OTCreated = 1, 2, 4, 5, 6, 11
-	Approved                                            = "Đã duyệt"
+	OTName, OTStatus, OTUnit, OTDate, OTStart, OTEnd, OTCreated = 1, 2, 3, 4, 5, 6, 11
+	Approved                                                    = "Đã duyệt"
 )
 
 // span is one registration on a time line counted in minutes, to find registrations that overlap.
@@ -29,6 +29,7 @@ type otScan struct {
 	spans     map[string][]span
 	order     []string
 	late      int
+	units     ordered
 }
 
 func (s *otScan) row(line int, row []any) {
@@ -47,6 +48,9 @@ func (s *otScan) row(line int, row []any) {
 	}
 	if text(row[OTStatus]) != Approved {
 		s.warnf("Dòng %d: trạng thái “%s”, không phải Đã duyệt.", line, text(row[OTStatus]))
+	}
+	if unit := text(row[OTUnit]); unit != "" {
+		s.units.add(unit)
 	}
 	s.person(line, name, row)
 }
@@ -130,7 +134,7 @@ func scanOvertime(rows [][]any, dir Directory) Report {
 	if len(out) == 0 {
 		s.errorf("File không có dòng dữ liệu.")
 	}
-	return Report{Errors: s.errors, Warnings: s.warnings, Rows: out}
+	return Report{Errors: s.errors, Warnings: s.warnings, Rows: out, Units: s.units.items}
 }
 
 // dayMonth is the month of a date cell, 0 when the cell is not a valid date.

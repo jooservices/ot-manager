@@ -5,11 +5,13 @@ import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { attendanceVisible, columnTypes } from "../lib/columns";
 import { fileProblems, readSheet } from "../lib/excel";
-import { type CellType, cellText, fold, monthLabel, serialIso } from "../lib/format";
+import { type CellType, cellText, deptKey, fold, serialIso } from "../lib/format";
 import { go } from "../lib/route";
 import { type Col, type Filter, uniq } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
-import type { Employee, FileKind, ImportResult, Row } from "../types";
+import { DepartmentDialog } from "./Departments";
+import { EmployeeDialog } from "./People";
+import type { DepartmentView, Employee, FileKind, ImportResult, Row } from "../types";
 
 const TITLES: Record<FileKind, { title: string; sub: string; part: "ot" | "bcc" }> = {
   ot: { title: "Duyệt OT", sub: "Danh sách đăng ký OT đã duyệt, đúng như trong file.", part: "ot" },
@@ -19,11 +21,22 @@ const GROUP = 54; // the department heading the attendance row sat under, kept a
 
 const chip = (text: string) => <span className={`chip ${text === "Đã duyệt" ? "ok" : text === "Từ chối" ? "bad" : "wait"}`}>{text}</span>;
 
+/** What the columns need to know about the people and departments, and how to add one that is missing. */
+export interface Lookup {
+  person: (row: Row) => Employee | undefined;
+  hasDept: (unit: string) => boolean;
+  addPerson: (row: Row) => void;
+  addDept: (unit: string) => void;
+}
+
+const plus = (label: string, onClick: () => void) => <button className="ibtn" type="button" title={label} aria-label={label} onClick={onClick}><Icon name="add" /></button>;
+
+/** A cell of a row; a row shorter than the header has empty cells at the end. */
+const cellOf = (r: Row, i: number) => r[i] ?? "";
+
 /** The columns of a file as the table shows them: the columns of the file, plus the code of the person for the OT list. */
-export function fileColumns(kind: FileKind, header: string[], people: Map<string, Employee>): Col<Row>[] {
+export function fileColumns(kind: FileKind, header: string[], lookup: Lookup): Col<Row>[] {
   const types = columnTypes(kind);
-  const cellOf = (r: Row, i: number) => r[i] ?? "";
-  const named = (r: Row) => people.get(fold(String(cellOf(r, 1))));
   const file = (i: number): Col<Row> => {
     const type = types[i] as CellType;
     const label = header[i] as string;
@@ -35,9 +48,10 @@ export function fileColumns(kind: FileKind, header: string[], people: Map<string
         const text = cellText(type, cellOf(r, i));
         if (label === "Trạng thái") return chip(text);
         if (label === "Họ và Tên") {
-          const e = named(r);
-          return e ? <button className="link plain" type="button" onClick={() => go("tinh-ot-chi-tiet", { emp: String(e.id) })}>{text}</button> : text;
+          const e = lookup.person(r);
+          return e ? <button className="link plain" type="button" onClick={() => go("tinh-ot-chi-tiet", { emp: String(e.id) })}>{text}</button> : <>{text} {plus(`Thêm nhân sự ${text}`, () => lookup.addPerson(r))}</>;
         }
+        if (label === "Đơn Vị" && text && !lookup.hasDept(text)) return <>{text} {plus(`Thêm phòng ban ${text}`, () => lookup.addDept(text))}</>;
         if (type === "num") return r[i] === 0 ? <span className="muted">0</span> : text;
         return text.length > 36 ? <span className="ell" title={text}>{text}</span> : text;
       },
@@ -45,7 +59,7 @@ export function fileColumns(kind: FileKind, header: string[], people: Map<string
   };
   const rest = header.map((_h, i) => i).slice(2).map(file);
   if (kind === "ot") {
-    const code = (r: Row) => named(r)?.code ?? "";
+    const code = (r: Row) => lookup.person(r)?.code ?? "";
     return [file(0), { label: "Mã NV", note: "thêm từ Nhân sự", sort: (r) => code(r) || "~", cell: (r) => code(r) || <span className="muted">chưa có</span> }, file(1), ...rest];
   }
   return [{ label: "#", cls: "num", note: "số thứ tự", cell: (_r, n) => String(n) }, file(0), file(1), ...rest];
@@ -62,11 +76,11 @@ function filtersOf(kind: FileKind, header: string[], rows: Row[]): Filter<Row>[]
     : [select("Nhóm", GROUP), select("Họ và Tên", at("Họ và Tên")), select("Ký hiệu", at("Ký hiệu")), date("Ngày", at("Ngày"))];
 }
 
-/** "Duyệt OT" and "Chấm công": the card of the file and its rows for the chosen month, as in the file. */
+/** "Duyệt OT" and "Chấm công": the card of the file and all its rows, as in the file; the filters narrow them. */
 export function FileScreen({ kind }: { kind: FileKind }) {
   const app = useApp();
   const boot = useData();
-  const { month, say } = app;
+  const { say } = app;
   const [rows, setRows] = useState<Row[]>([]);
   const [result, setResult] = useState<{ name: string; outcome: ImportResult } | null>(null);
   const [problems, setProblems] = useState<{ name: string; list: string[] } | null>(null);
@@ -78,13 +92,24 @@ export function FileScreen({ kind }: { kind: FileKind }) {
 
   useEffect(() => {
     let live = true;
-    if (state.loaded && month) api.fileRows(kind, month).then((r) => live && setRows(r)).catch((e: unknown) => live && say(String(e)));
+    if (state.loaded) api.fileRows(kind, 0).then((r) => live && setRows(r)).catch((e: unknown) => live && say(String(e)));
     else setRows([]);
     return () => { live = false; };
-  }, [kind, month, state.loaded, state.name, state.rows, say]);
+  }, [kind, state.loaded, state.name, state.rows, say]);
 
-  const people = useMemo(() => new Map(boot.employees.map((e) => [fold(e.name), e])), [boot.employees]);
-  const cols = useMemo(() => fileColumns(kind, header, people), [kind, header, people]);
+  const [adding, setAdding] = useState<{ type: "person"; name: string; dept?: number } | { type: "dept"; unit: string } | null>(null);
+  const lookup = useMemo<Lookup>(() => {
+    const byName = new Map(boot.employees.map((e) => [fold(e.name), e]));
+    const byCode = new Map(boot.employees.flatMap((e) => [e.code, ...e.oldCodes].map((c): [string, Employee] => [c, e])));
+    const deptOfUnit = (row: Row) => boot.departments.find((d: DepartmentView) => deptKey(d.name) === deptKey(String(cellOf(row, 3))))?.id;
+    return {
+      person: (r) => (kind === "ot" ? byName.get(fold(String(cellOf(r, 1)))) : byCode.get(String(cellOf(r, 0)))),
+      hasDept: (unit) => boot.departments.some((d) => deptKey(d.name) === deptKey(unit)),
+      addPerson: (r) => setAdding({ type: "person", name: String(cellOf(r, 1)), dept: kind === "ot" ? deptOfUnit(r) : undefined }),
+      addDept: (unit) => setAdding({ type: "dept", unit }),
+    };
+  }, [kind, boot.employees, boot.departments]);
+  const cols = useMemo(() => fileColumns(kind, header, lookup), [kind, header, lookup]);
   const hidden = useMemo(() => (kind === "bcc" ? cols.map((c) => c.label).filter((l) => !attendanceVisible.includes(l) && l !== "#") : []), [kind, cols]);
   const filters = useMemo(() => filtersOf(kind, header, rows), [kind, header, rows]);
   const index = useMemo(() => new Map(rows.map((r, i) => [r, i])), [rows]);
@@ -116,16 +141,15 @@ export function FileScreen({ kind }: { kind: FileKind }) {
     const error = await app.run("Đang nạp dữ liệu mẫu…", async () => { await api.seed(TITLES[kind].part); await app.reload(); });
     say(error || "Đã nạp dữ liệu mẫu.");
   };
-  const monthSub = month ? monthLabel(month) : "chưa có dữ liệu";
 
   return (
     <>
-      <Head title={TITLES[kind].title} sub={<>{TITLES[kind].sub} Tháng đang xem: <b>{monthSub}</b> (đổi ở thanh trên).</>} />
+      <Head title={TITLES[kind].title} sub={`${TITLES[kind].sub} Hiện tất cả các dòng; dùng bộ lọc bên dưới để thu hẹp.`} />
       <section className="card">
         {state.loaded ? (
           <div className="filebar">
             <div className="fileicon"><Icon name="file" /></div>
-            <div className="fileinfo"><b>{state.name}</b><span>{state.rows} dòng · {header.length} cột · {monthSub}: {rows.length} dòng</span></div>
+            <div className="fileinfo"><b>{state.name}</b><span>{state.rows} dòng · {header.length} cột</span></div>
             <IconButton label="Thay file" icon="upload" onClick={() => picker.current?.click()} />
             <IconButton label="Xóa file" icon="del" danger onClick={() => setClearing(true)} />
           </div>
@@ -154,9 +178,12 @@ export function FileScreen({ kind }: { kind: FileKind }) {
         <Notice title="Đã nhập file" onClose={() => setResult(null)}>
           <p>Tệp: <b>{result.name}</b> · {result.outcome.count} dòng dữ liệu</p>
           <p className="sec ok">File đúng cấu trúc và đã được nhập.</p>
+          {result.outcome.created.length > 0 && <p className="sec ok">Đã tạo {result.outcome.created.length} phòng ban mới từ cột Đơn Vị: {result.outcome.created.join(", ")}.</p>}
           <Findings items={result.outcome.warnings} kind="warn" title="Cảnh báo (không chặn)" />
         </Notice>
       )}
+      {adding?.type === "person" && <EmployeeDialog employee={null} prefill={adding.name} prefillDept={adding.dept} onClose={() => setAdding(null)} />}
+      {adding?.type === "dept" && <DepartmentDialog department={null} prefill={adding.unit} onClose={() => setAdding(null)} />}
       {clearing && <Confirm title="Xóa file" onClose={() => setClearing(false)} onYes={() => void clear()}>Xóa file “{state.name}” và {state.rows} dòng dữ liệu? Thao tác này không hoàn tác.</Confirm>}
     </>
   );

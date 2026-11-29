@@ -5,6 +5,7 @@ package importer
 import (
 	"context"
 
+	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/fileimport"
 	"github.com/jooservices/ot-manager/internal/store"
 	"github.com/jooservices/ot-manager/internal/textfold"
@@ -12,7 +13,7 @@ import (
 
 // Store is the part of the repository the import needs.
 type Store interface {
-	Employees(ctx context.Context) ([]store.Employee, error)
+	directory.DepartmentStore
 	ReplaceFile(ctx context.Context, kind store.Kind, name string, rows []store.Row) error
 	DeleteFile(ctx context.Context, kind store.Kind) error
 }
@@ -38,7 +39,7 @@ func (s Service) directory(ctx context.Context) (fileimport.Directory, error) {
 }
 
 // Import checks cells (the first row is the header) and, when there is no error, replaces the stored file of
-// that kind. The report is returned either way; the file is stored only when report.Errors is empty.
+// that kind and adds the departments the file names that do not exist yet. The report is returned either way; the file is stored only when report.Errors is empty.
 func (s Service) Import(ctx context.Context, kind store.Kind, name string, cells [][]any) (fileimport.Report, error) {
 	dir, err := s.directory(ctx)
 	if err != nil {
@@ -52,7 +53,11 @@ func (s Service) Import(ctx context.Context, kind store.Kind, name string, cells
 	if err != nil {
 		return report, err
 	}
-	return report, s.st.ReplaceFile(ctx, kind, name, rows)
+	if err := s.st.ReplaceFile(ctx, kind, name, rows); err != nil {
+		return report, err
+	}
+	report.Created, err = directory.NewDepartments(s.st).EnsureNamed(ctx, report.Units)
+	return report, err
 }
 
 // Clear removes the stored file of a kind and its rows.

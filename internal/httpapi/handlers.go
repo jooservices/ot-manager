@@ -190,6 +190,7 @@ type importResult struct {
 	Warnings []string `json:"warnings"`
 	Count    int      `json:"count"`
 	Groups   []string `json:"groups"`
+	Created  []string `json:"created"`
 }
 
 type importInput struct {
@@ -219,7 +220,7 @@ func (a *api) importFile(r *http.Request) (any, error) {
 	}
 	return importResult{
 		Stored: len(report.Errors) == 0, Errors: nonNil(report.Errors), Warnings: nonNil(report.Warnings),
-		Count: len(report.Rows), Groups: nonNil(report.Groups),
+		Count: len(report.Rows), Groups: nonNil(report.Groups), Created: nonNil(report.Created),
 	}, nil
 }
 

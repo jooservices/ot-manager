@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Departments } from "./Departments";
+import { DepartmentDialog, Departments } from "./Departments";
 import { boot } from "../test/fixtures";
 import { exerciseTable, renderScreen, stubApi } from "../test/helpers";
 
@@ -82,6 +82,19 @@ describe("Departments", () => {
     expect(await screen.findByText("Đã lưu Phòng Kế toán.")).toBeVisible();
   });
 
+  it("starts from a name found in a file and suggests its key at once", async () => {
+    stubApi({ "GET /api/departments/suggest-key": { body: { key: "BTR" } } });
+    renderScreen(<DepartmentDialog department={null} prefill="BẢO TRÌ" onClose={() => undefined} />);
+    expect(await screen.findByLabelText("Tên phòng")).toHaveValue("BẢO TRÌ");
+    await waitFor(() => expect(screen.getByLabelText(/^Key phòng/)).toHaveValue("BTR"));
+  });
+
+  it("copes with a key that cannot be suggested for a name from a file", async () => {
+    stubApi({ "GET /api/departments/suggest-key": { status: 500, body: { error: "x" } } });
+    renderScreen(<DepartmentDialog department={null} prefill="KHO" onClose={() => undefined} />);
+    expect(await screen.findByLabelText(/^Key phòng/)).toHaveValue("");
+  });
+
   it("stops suggesting once the user types a key, and copes with a failed suggestion", async () => {
     const api = stubApi({ "GET /api/departments/suggest-key": { status: 500, body: { error: "x" } } });
     await open();
@@ -155,7 +168,7 @@ describe("Departments", () => {
     await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
     await waitFor(() => expect(api.calls).toContain("DELETE /api/departments/2"));
     expect(api.calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(1);
-    expect(await screen.findByText("Đã xóa 1 phòng, 1 phòng còn nhân sự nên giữ lại.")).toBeVisible();
+    expect(await screen.findByText("Đã xóa 1 phòng, 1 không xóa được.")).toBeVisible();
   });
 
   it("says how many departments were deleted", async () => {

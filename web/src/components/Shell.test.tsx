@@ -56,9 +56,43 @@ describe("Shell", () => {
     expect(screen.queryByRole("combobox", { name: "Tháng đang xem" })).toBeNull();
   });
 
+  it("does not filter the file screens by month", async () => {
+    stubApi();
+    await open("duyet-ot");
+    await screen.findByRole("link", { name: /Duyệt OT/ });
+    expect(screen.queryByRole("combobox", { name: "Tháng đang xem" })).toBeNull();
+  });
+
+  it("cannot open the calculation while no file is loaded", async () => {
+    const none = { loaded: false, name: "", rows: 0 };
+    stubApi({ "GET /api/bootstrap": { body: boot({ files: { ot: none, bcc: none } }) } });
+    await open();
+    const link = await screen.findByRole("link", { name: /Tính OT/ });
+    await waitFor(() => expect(link).toHaveAttribute("aria-disabled", "true"));
+    expect(link).toHaveAttribute("title", "Cần có file Duyệt OT hoặc file Chấm công trước khi tính OT.");
+    await userEvent.click(link);
+    expect(window.location.hash).not.toBe("#tinh-ot");
+    expect(screen.getByRole("link", { name: /Nhân sự/ })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("opens the calculation as soon as one file is loaded", async () => {
+    const none = { loaded: false, name: "", rows: 0 };
+    stubApi({ "GET /api/bootstrap": { body: boot({ files: { ot: none, bcc: boot().files.bcc } }) } });
+    await open();
+    await waitFor(() => expect(screen.getByRole("link", { name: /Tính OT/ })).not.toHaveAttribute("aria-disabled"));
+  });
+
+  it("opens the calculation when both files are there", async () => {
+    stubApi();
+    await open();
+    await waitFor(() => expect(screen.getByRole("link", { name: /Tính OT/ })).not.toHaveAttribute("aria-disabled"));
+    await userEvent.click(screen.getByRole("link", { name: /Tính OT/ }));
+    expect(window.location.hash).toBe("#tinh-ot");
+  });
+
   it("changes the month", async () => {
     const api = stubApi();
-    await open();
+    await open("tinh-ot");
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Tháng đang xem" }), "202607");
     await waitFor(() => expect(api.calls).toContain("GET /api/calculation?month=202607"));
   });

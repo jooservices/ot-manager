@@ -391,3 +391,46 @@ func TestHolidaysReportStoreErrors(t *testing.T) {
 type failSave struct{ *store.Store }
 
 func (failSave) SaveHoliday(context.Context, store.Holiday) error { return errors.New("write failed") }
+
+func TestEnsureNamedAddsOnlyTheDepartmentsThatDoNotExist(t *testing.T) {
+	svc := NewDepartments(open(t))
+	must[store.Department](t)(svc.Create(ctx, DepartmentInput{Name: "Phòng Bảo trì", Key: "BTR"}))
+	created := must[[]string](t)(svc.EnsureNamed(ctx, []string{"BẢO TRÌ", " Kế toán ", "", "KẾ TOÁN", "Ban Điều hành"}))
+	if len(created) != 2 || created[0] != "Kế toán" || created[1] != "Ban Điều hành" {
+		t.Fatalf("created = %v", created)
+	}
+	list := must[[]DepartmentView](t)(svc.List(ctx))
+	if len(list) != 3 || list[1].SunOff != true || list[1].SatOff {
+		t.Errorf("departments = %+v", list)
+	}
+	if again := must[[]string](t)(svc.EnsureNamed(ctx, []string{"kế toán"})); len(again) != 0 {
+		t.Errorf("a second run must add nothing, added %v", again)
+	}
+}
+
+// failNth fails the n-th department read and the creation of a department.
+type failNth struct {
+	*store.Store
+	reads, failAt int
+}
+
+func (f *failNth) Departments(c context.Context) ([]store.Department, error) {
+	f.reads++
+	if f.reads == f.failAt {
+		return nil, errors.New("departments unreadable")
+	}
+	return f.Store.Departments(c)
+}
+
+func TestEnsureNamedReportsFailures(t *testing.T) {
+	if _, err := NewDepartments(&failNth{Store: open(t), failAt: 1}).EnsureNamed(ctx, []string{"Kế toán"}); err == nil {
+		t.Error("an unreadable list must be reported")
+	}
+	if _, err := NewDepartments(&failNth{Store: open(t), failAt: 2}).EnsureNamed(ctx, []string{"Kế toán"}); err == nil {
+		t.Error("a key that cannot be suggested must be reported")
+	}
+	created, err := NewDepartments(open(t)).EnsureNamed(ctx, []string{"Kế toán", "An"})
+	if err == nil || len(created) != 1 {
+		t.Errorf("a name that cannot get a key must stop the run after the ones already added: %v %v", created, err)
+	}
+}

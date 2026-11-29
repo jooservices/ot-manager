@@ -170,6 +170,7 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
     : [];
   const open = items.filter((i) => i[0] > 0);
   const hasData = report !== null && report.month !== 0;
+  const missingFile = !boot.files.ot.loaded ? "Duyệt OT" : !boot.files.bcc.loaded ? "Chấm công" : "";
   const hourlyOf = (id: number) => report?.summary.find((s) => s.employeeId === id)?.hourly ?? 0;
   const monthText = report ? `${report.month % 100}/${Math.floor(report.month / 100)}` : "";
 
@@ -187,6 +188,7 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
               ["Tiền OT chịu thuế", `${moneyText(report.kpi.taxMoney)} đ`, "phần chịu thuế của tiền OT"],
             ].map(([l, v, s]) => <div className="kpi" key={l}><span>{l}</span><b>{v}</b><small>{s}</small></div>)}
           </div>
+          {missingFile && <div className="alert info" role="status">Chưa có file {missingFile}, nên kết quả chưa đầy đủ.</div>}
           {report.firstDay && <div className="note">Lũy kế năm chỉ tính từ dữ liệu đã nạp (từ {isoToVn(report.firstDay)}), nên mốc {boot.rules.yearCapHours} giờ/năm có thể chạm muộn hơn thực tế.</div>}
           <div className={`quality ${open.length ? "warn" : "ok"}`} role="status">
             <b>{open.length ? "Cần kiểm tra" : "Không có vấn đề cần kiểm tra"}</b>
@@ -194,7 +196,7 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
           </div>
         </>
       ) : (
-        <div className="alert info" role="status">Chưa có dữ liệu để tính. Cần có cả file Duyệt OT và file Chấm công: vào hai màn hình đó để chọn file Excel, hoặc nạp dữ liệu mẫu ở màn hình Dữ liệu.</div>
+        <div className="alert info" role="status">Chưa có dữ liệu để tính. Hãy chọn file Excel ở màn hình Duyệt OT và Chấm công, hoặc nạp dữ liệu mẫu ở màn hình Dữ liệu.</div>
       )}
       <div className="tabs" role="tablist">
         <a href="#tinh-ot" aria-current={tab === "tinh-ot" ? "page" : undefined}>Tổng hợp theo người</a>

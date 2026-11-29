@@ -31,7 +31,8 @@ test("starts empty, in the layout of the design, and says what to do", async ({ 
   await expect(page.getByRole("link", { name: /Duyệt OT/ })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("Kéo thả file Excel vào đây")).toBeVisible();
   await expect(page.getByText("Made by ciu bự for Zú lép")).toBeVisible();
-  await go(page, /Tính OT/);
+  await expect(page.getByRole("link", { name: /Tính OT/ })).toHaveAttribute("aria-disabled", "true");
+  await page.goto("/#tinh-ot");
   await expect(page.getByText(/Chưa có dữ liệu để tính/)).toBeVisible();
 });
 
@@ -115,6 +116,21 @@ test("a wrong file is refused with the reason", async ({ page }) => {
   await expect(page.getByText(/cần đúng 54 cột/)).toBeVisible();
 });
 
+test("importing the OT list creates the departments it names and offers to add the people", async ({ page }) => {
+  await reset(page);
+  await page.goto("/#duyet-ot");
+  await page.getByLabel("Chọn file Excel").setInputFiles(join(samples, "1 DS KY OT.xls"));
+  const done = page.getByRole("dialog", { name: "Đã nhập file" });
+  await expect(done.getByText(/Đã tạo \d+ phòng ban mới từ cột Đơn Vị/)).toBeVisible();
+  await done.getByRole("button", { name: "Đóng" }).click();
+  await page.getByRole("button", { name: /^Thêm nhân sự / }).first().click();
+  await expect(page.getByRole("dialog", { name: "Thêm nhân sự" })).toBeVisible();
+  await page.getByRole("button", { name: "Hủy" }).click();
+  await page.goto("/#phong-ban");
+  await expect(page.getByText(/BẢO TRÌ/).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Tính OT/ })).not.toHaveAttribute("aria-disabled", "true");
+});
+
 test("the sample data gives the calculation, the detail and the export", async ({ page }) => {
   await reset(page);
   await seedAll(page);
@@ -137,20 +153,16 @@ test("the month can be changed", async ({ page }) => {
   await expect(page.getByText("giờ trong tháng 7/2026")).toBeVisible();
 });
 
-test("deleting either file resets the calculation", async ({ page }) => {
+test("the calculation stays open with one file and is locked when both are deleted", async ({ page }) => {
   await page.goto("/#duyet-ot");
   await page.getByRole("button", { name: "Xóa file" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByText("Đã xóa file.")).toBeVisible();
-  await go(page, /Tính OT/);
-  await expect(page.getByText(/Chưa có dữ liệu để tính/)).toBeVisible();
-  await page.goto("/#du-lieu");
-  await page.getByRole("button", { name: "Nạp Duyệt OT mẫu" }).click();
+  await expect(page.getByRole("link", { name: /Tính OT/ })).not.toHaveAttribute("aria-disabled", "true");
   await page.goto("/#cham-cong");
   await page.getByRole("button", { name: "Xóa file" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
-  await go(page, /Tính OT/);
-  await expect(page.getByText(/Chưa có dữ liệu để tính/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Tính OT/ })).toHaveAttribute("aria-disabled", "true");
 });
 
 test("reset asks only when something changed after the sample was added", async ({ page }) => {

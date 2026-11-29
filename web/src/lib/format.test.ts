@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  cellText, fold, hoursText, isoToVn, moneyText, monthLabel, monthOfSerial, numberText, serialDate, serialTime, vnToIso, weekdayNames,
+  cellText, deptKey, fold, hoursText, isoToVn, moneyText, monthLabel, monthOfSerial, numberText, serialDate, serialTime, vnToIso, weekdayNames,
 } from "./format";
 
 describe("format", () => {
@@ -39,6 +39,12 @@ describe("format", () => {
     expect(cellText("text", "abc")).toBe("abc");
     expect(cellText("num", "")).toBe("");
     expect(cellText("num", null)).toBe("");
+  });
+  it("reduces a department name to what identifies it", () => {
+    expect(deptKey("Phòng Bảo trì")).toBe("bao tri");
+    expect(deptKey("BẢO  TRÌ")).toBe("bao tri");
+    expect(deptKey("Ban Giám đốc")).toBe("giam doc");
+    expect(deptKey("Kho vận")).toBe("kho van");
   });
   it("folds accents and case", () => {
     expect(fold("Đặng Thu Hoa")).toBe("dang thu hoa");

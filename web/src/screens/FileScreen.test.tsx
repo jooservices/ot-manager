@@ -37,7 +37,13 @@ const pick = (name: string) => userEvent.upload(chooser(), new File([new Uint8Ar
 const dialog = () => within(screen.getByRole("dialog"));
 
 describe("fileColumns", () => {
-  const people = new Map<string, Employee>([["dang thu hoa", { id: 1, code: "BTR001", name: "Đặng Thu Hoa", deptId: 1, salary: 1, hourly: 0, oldCodes: [] }]]);
+  const hoa: Employee = { id: 1, code: "BTR001", name: "Đặng Thu Hoa", deptId: 1, salary: 1, hourly: 0, oldCodes: [] };
+  const people = {
+    person: (r: Row) => (String(r[1]) === "Đặng Thu Hoa" ? hoa : undefined),
+    hasDept: (unit: string) => unit === "BẢO TRÌ",
+    addPerson: vi.fn(),
+    addDept: vi.fn(),
+  };
   it("adds the code of the person to the OT list", () => {
     const columns = fileColumns("ot", OT_COLUMNS, people);
     expect(columns.map((c) => c.label).slice(0, 3)).toEqual(["#", "Mã NV", "Họ và Tên"]);
@@ -73,8 +79,7 @@ describe("FileScreen with a file loaded", () => {
     expect(screen.getByText("Chờ duyệt", { selector: ".chip" })).toHaveClass("wait");
     expect(screen.getByText("Từ chối", { selector: ".chip" })).toHaveClass("bad");
     expect(screen.getAllByTitle(/Tăng ca theo kế hoạch/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/2 dòng · 14 cột · Tháng 8\/2026: 3 dòng/)).toBeVisible();
-    expect(screen.getByText("Tháng 8/2026", { selector: "b" })).toBeVisible();
+    expect(screen.getByText("2 dòng · 14 cột")).toBeVisible();
     expect(screen.getByRole("button", { name: /Cột \(15\/15\)/ })).toBeVisible();
   });
 
@@ -139,10 +144,57 @@ describe("FileScreen with a file loaded", () => {
     expect(await screen.findByText(/Không đọc được hàng/)).toBeVisible();
   });
 
-  it("shows no rows when the month has no data", async () => {
-    stubApi({ "GET /api/bootstrap": { body: boot({ months: [] }) } });
+  it("shows every row of the file, whatever its month, until a filter is chosen", async () => {
+    const api = stubApi({ ...rowsRoutes("ot"), "GET /api/bootstrap": { body: boot({ months: [202610, 202611] }) } });
     renderScreen(<FileScreen kind="ot" />);
-    expect(await screen.findByText("chưa có dữ liệu")).toBeVisible();
+    expect(await screen.findByText("BTR001")).toBeVisible();
+    expect(api.calls).toContain("GET /api/data/ot?month=0");
+    expect(screen.getByText("1–3 / 3")).toBeVisible();
+    expect(screen.queryByLabelText("Tháng đang xem")).toBeNull();
+  });
+
+  it("offers to add a person who is not in the list yet, in the department the row names", async () => {
+    stubApi({ ...rowsRoutes("ot") });
+    renderScreen(<FileScreen kind="ot" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Thêm nhân sự Người Lạ" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Thêm nhân sự" }));
+    expect(dialog.getByLabelText("Họ và Tên")).toHaveValue("Người Lạ");
+    expect(dialog.getByLabelText(/^Phòng/)).toHaveDisplayValue("Phòng Bảo trì (BTR)");
+    await userEvent.click(dialog.getByRole("button", { name: "Hủy" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("starts the new person in the department the unit of the row names", async () => {
+    stubApi({ "GET /api/data/ot": { body: { rows: [otRow(1, "Người Lạ")] } }, "GET /api/bootstrap": { body: boot({ departments: [{ id: 7, key: "BTR", name: "Phòng Bảo trì", satOff: false, sunOff: true, seq: 0, people: 0 }] }) } });
+    renderScreen(<FileScreen kind="ot" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Thêm nhân sự Người Lạ" }));
+    expect(within(await screen.findByRole("dialog")).getByLabelText(/^Phòng/)).toHaveValue("7");
+    expect(screen.queryByRole("button", { name: /Thêm phòng ban/ })).toBeNull();
+  });
+
+  it("offers to add a department the unit names but the list does not have", async () => {
+    const row = otRow(1, "Đặng Thu Hoa");
+    row[3] = "KẾ TOÁN";
+    stubApi({ "GET /api/data/ot": { body: { rows: [row] } }, "GET /api/departments/suggest-key": { body: { key: "KTO" } } });
+    renderScreen(<FileScreen kind="ot" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Thêm phòng ban KẾ TOÁN" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Thêm phòng" }));
+    expect(dialog.getByLabelText("Tên phòng")).toHaveValue("KẾ TOÁN");
+    await waitFor(() => expect(dialog.getByLabelText(/^Key phòng/)).toHaveValue("KTO"));
+    await userEvent.click(dialog.getByRole("button", { name: "Hủy" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("offers to add a person of the attendance file whose code is unknown, and knows former codes", async () => {
+    stubApi({
+      "GET /api/data/bcc": { body: { rows: [bccRow("BTR001", "ĐẶNG THU HOA"), bccRow("OLD002", "TRẦN MINH DUY"), bccRow("ZZZ999", "NGƯỜI LẠ")] } },
+    });
+    renderScreen(<FileScreen kind="bcc" />);
+    await screen.findByRole("cell", { name: "ZZZ999" });
+    expect(screen.queryByRole("button", { name: "Thêm nhân sự ĐẶNG THU HOA" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thêm nhân sự TRẦN MINH DUY" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Thêm nhân sự NGƯỜI LẠ" }));
+    expect(within(await screen.findByRole("dialog")).getByLabelText("Họ và Tên")).toHaveValue("NGƯỜI LẠ");
   });
 
   it("removes the file after confirming and keeps it when cancelled", async () => {
@@ -160,13 +212,14 @@ describe("FileScreen with a file loaded", () => {
   });
 
   it("replaces the file through the picker and shows the warnings", async () => {
-    stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: ["2 tên không có trong Nhân sự: A, B."], count: 3, groups: [] } } });
+    stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: ["2 tên không có trong Nhân sự: A, B."], count: 3, groups: [], created: ["Kế toán", "Kho"] } } });
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("BTR001");
     await userEvent.click(screen.getByRole("button", { name: "Thay file" }));
     await pick("moi.xlsx");
     expect(await screen.findByText("Đã nhập file")).toBeVisible();
     expect(screen.getByText("Cảnh báo (không chặn) (1)")).toBeVisible();
+    expect(screen.getByText("Đã tạo 2 phòng ban mới từ cột Đơn Vị: Kế toán, Kho.")).toBeVisible();
     await userEvent.click(dialog().getByRole("button", { name: "Đóng" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -197,7 +250,7 @@ describe("FileScreen without a file", () => {
   });
 
   it("highlights the drop area while a file is dragged over it and takes a dropped file", async () => {
-    stubApi({ ...empty(), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: [], count: 1, groups: [] } } });
+    stubApi({ ...empty(), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: [], count: 1, groups: [], created: [] } } });
     renderScreen(<FileScreen kind="ot" />);
     const area = (await screen.findByText("Kéo thả file Excel vào đây")).closest(".drop") as HTMLElement;
     fireEvent.dragEnter(area);

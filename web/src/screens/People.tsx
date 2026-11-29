@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { Confirm, Dialog } from "../components/Dialog";
-import { Head, IconButton, Table } from "../components/Table";
+import { RowActions } from "../components/RowActions";
+import { Head, Table } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { moneyText } from "../lib/format";
 import { type Col, type Filter, showFiltered } from "../lib/tableLogic";
 import { go } from "../lib/route";
 import { useApp, useData } from "../state/AppState";
+import { useDeletion } from "../state/useDeletion";
 import type { DepartmentView, Employee } from "../types";
 
 const nextCode = (d: DepartmentView) => `${d.key}${String(d.seq + 1).padStart(3, "0")}`;
@@ -25,12 +27,12 @@ function codeHint(employee: Employee | null, dept: DepartmentView | undefined, d
   return "Chưa chọn phòng thì chưa có mã NV. Mã được sinh khi gán phòng.";
 }
 
-function EmployeeDialog({ employee, prefill, onClose }: { employee: Employee | null; prefill?: string; onClose: () => void }) {
+function EmployeeDialog({ employee, prefill, prefillDept, onClose }: { employee: Employee | null; prefill?: string; prefillDept?: number; onClose: () => void }) {
   const app = useApp();
   const { departments, rules } = useData();
   const standard = rules.standardHours;
   const [name, setName] = useState(employee?.name ?? prefill ?? "");
-  const [deptId, setDeptId] = useState(employee?.deptId ?? 0);
+  const [deptId, setDeptId] = useState(employee?.deptId ?? prefillDept ?? 0);
   const [salary, setSalary] = useState(employee ? String(employee.salary) : "");
   const [hourly, setHourly] = useState(employee?.hourly ? String(employee.hourly) : "");
   const hadDept = employee !== null && employee.deptId !== 0;
@@ -79,8 +81,6 @@ export function People({ initial }: { initial: Record<string, string> }) {
   const app = useApp();
   const { departments, employees: rows, rules } = useData();
   const [editing, setEditing] = useState<Employee | "new" | null>(null);
-  const [deleting, setDeleting] = useState<Employee[] | null>(null);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const standard = rules.standardHours;
   const deptName = (id: number) => departments.find((d) => d.id === id)?.name ?? "";
   const hourlyOf = (e: Employee) => (e.hourly ? e.hourly : e.salary / standard);
@@ -116,7 +116,7 @@ export function People({ initial }: { initial: Record<string, string> }) {
     },
     {
       label: "Thao tác",
-      cell: (e) => (<span className="acts-cell"><IconButton label="Sửa" icon="edit" onClick={() => setEditing(e)} /><IconButton label="Xóa" icon="del" danger onClick={() => setDeleting([e])} /></span>),
+      cell: (e) => <RowActions onEdit={() => setEditing(e)} onDelete={() => deletion.ask([e])} />,
     },
   ], [departments, standard]);
   const filters = useMemo<Filter<Employee>[]>(() => [
@@ -127,17 +127,8 @@ export function People({ initial }: { initial: Record<string, string> }) {
     if (initial.dept || initial.salary) showFiltered("nhan-su", { Phòng: initial.dept, Lương: initial.salary });
   }, [initial.dept, initial.salary]);
 
-  const remove = async (list: Employee[]) => {
-    setDeleting(null);
-    let failed = 0;
-    const error = await app.run("Đang xóa…", async () => {
-      for (const e of list) await api.deleteEmployee(e.id).catch(() => { failed++; });
-      await app.reload();
-    });
-    setSelected(new Set());
-    app.say(error || (failed ? `Đã xóa ${list.length - failed} nhân sự, ${failed} không xóa được.` : list.length === 1 ? `Đã xóa ${list[0]?.name}.` : `Đã xóa ${list.length} nhân sự.`));
-  };
-  const chosen = rows.filter((e) => selected.has(String(e.id)));
+  const deletion = useDeletion<Employee>({ noun: "nhân sự", nameOf: (e) => e.name, remove: (e) => api.deleteEmployee(e.id) });
+  const chosen = rows.filter((e) => deletion.selected.has(String(e.id)));
 
   return (
     <>
@@ -146,20 +137,20 @@ export function People({ initial }: { initial: Record<string, string> }) {
       <section className="card">
         <Table
           id="nhan-su" label="Nhân sự" cols={cols} rows={rows} rowKey={(e) => String(e.id)} text={(e) => `${e.code} ${e.name} ${deptName(e.deptId)}`} filters={filters}
-          pin={3} rowClass={(e) => (e.deptId === 0 ? "orphan" : "")} select={{ selected, onChange: (s) => setSelected(s) }}
+          pin={3} rowClass={(e) => (e.deptId === 0 ? "orphan" : "")} select={{ selected: deletion.selected, onChange: deletion.setSelected }}
           toolbar={(<>
             <button className="btn primary" type="button" onClick={() => setEditing("new")}><Icon name="add" />Thêm nhân sự</button>
-            {chosen.length > 0 && <button className="btn danger" type="button" onClick={() => setDeleting(chosen)}><Icon name="del" />Xóa đã chọn ({chosen.length})</button>}
+            {chosen.length > 0 && <button className="btn danger" type="button" onClick={() => deletion.ask(chosen)}><Icon name="del" />Xóa đã chọn ({chosen.length})</button>}
             <span className="inline">Số giờ chuẩn / tháng: <b>{standard}</b> <a className="link" href="#quy-tac-ot">Sửa trong Quy tắc OT</a></span>
           </>)}
         />
       </section>
       {editing && <EmployeeDialog employee={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
-      {deleting && (
-        <Confirm title="Xóa nhân sự" onClose={() => setDeleting(null)} onYes={() => void remove(deleting)}>
-          {deleting.length === 1
-            ? `Xóa hẳn “${deleting[0]?.name}”${deleting[0]?.code ? ` (${deleting[0].code})` : ""}? Các lần OT mang tên này sẽ không còn khớp với nhân sự. Thao tác này không hoàn tác.`
-            : `Xóa hẳn ${deleting.length} nhân sự đã chọn? Các lần OT mang tên họ sẽ không còn khớp với nhân sự. Thao tác này không hoàn tác.`}
+      {deletion.pending && (
+        <Confirm title="Xóa nhân sự" onClose={deletion.cancel} onYes={() => void deletion.confirm()}>
+          {deletion.pending.length === 1
+            ? `Xóa hẳn “${deletion.pending[0]?.name}”${deletion.pending[0]?.code ? ` (${deletion.pending[0].code})` : ""}? Các lần OT mang tên này sẽ không còn khớp với nhân sự. Thao tác này không hoàn tác.`
+            : `Xóa hẳn ${deletion.pending.length} nhân sự đã chọn? Các lần OT mang tên họ sẽ không còn khớp với nhân sự. Thao tác này không hoàn tác.`}
         </Confirm>
       )}
     </>

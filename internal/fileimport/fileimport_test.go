@@ -266,3 +266,10 @@ func TestStartAndEndMayBeFullDateTimes(t *testing.T) {
 	testkit.Eq(t, "errors", len(r.Errors), 0)
 	testkit.Eq(t, "overlap check uses the time of day", len(overtime(otRow("A", Approved, 46204.0, 46204.75, 46204.875, nil), otRow("A", Approved, 46204.0, 0.8, 0.9, nil)).Warnings) > 0, true)
 }
+
+func TestOvertimeListsEachUnitOnceInFileOrder(t *testing.T) {
+	a, b, c := good("An", 46204.0), good("Bình", 46204.0), good("Chi", 46204.0)
+	a[OTUnit], b[OTUnit], c[OTUnit] = "Kế toán", "", "Kế toán"
+	r := overtime(a, b, c)
+	testkit.Eq(t, "units", strings.Join(r.Units, ","), "Kế toán")
+}

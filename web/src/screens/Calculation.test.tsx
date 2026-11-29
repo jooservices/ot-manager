@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Calculation } from "./Calculation";
-import { detailRow, report } from "../test/fixtures";
+import { boot, detailRow, report } from "../test/fixtures";
 import { exerciseTable, renderScreen, stubApi } from "../test/helpers";
 
 afterEach(() => {
@@ -32,6 +32,17 @@ describe("Calculation summary", () => {
     expect(screen.getByRole("link", { name: "Xuất Excel" })).toHaveAttribute("href", "/api/export?month=202608");
     expect(screen.getByRole("link", { name: "Tổng hợp theo người" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("—", { selector: "td" })).toBeVisible();
+  });
+
+  it("says which file is still missing", async () => {
+    const none = { loaded: false, name: "", rows: 0 };
+    const files = boot().files;
+    for (const [missing, files2] of [["Duyệt OT", { ot: none, bcc: files.bcc }], ["Chấm công", { ot: files.ot, bcc: none }]] as const) {
+      stubApi({ "GET /api/calculation": { body: report() }, "GET /api/bootstrap": { body: boot({ files: files2 }) } });
+      const view = renderScreen(<Calculation tab="tinh-ot" initial={{}} />);
+      expect(await screen.findByText(`Chưa có file ${missing}, nên kết quả chưa đầy đủ.`)).toBeVisible();
+      view.unmount();
+    }
   });
 
   it("lists what needs a look and goes to it", async () => {
@@ -92,7 +103,7 @@ describe("Calculation summary", () => {
   it("asks for data when there is none", async () => {
     stubApi({ "GET /api/calculation": { body: report({ month: 0, months: [], summary: [], details: [] }) } });
     renderScreen(<Calculation tab="tinh-ot" initial={{}} />);
-    expect(await screen.findByText(/Chưa có dữ liệu để tính. Cần có cả file Duyệt OT và file Chấm công/)).toBeVisible();
+    expect(await screen.findByText(/Chưa có dữ liệu để tính. Hãy chọn file Excel/)).toBeVisible();
     expect(screen.queryByRole("link", { name: "Xuất Excel" })).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
   });

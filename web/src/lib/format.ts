@@ -79,3 +79,6 @@ export const fold = (s: string): string =>
 
 /** An Excel date serial as an ISO day, "2026-07-01". */
 export const serialIso = (serial: number): string => serialToDate(Math.floor(serial)).toISOString().slice(0, 10);
+
+/** A department name reduced to what identifies it: "Phòng Bảo trì" and "BẢO TRÌ" both become "bao tri". */
+export const deptKey = (name: string): string => fold(name).replace(/^(phong|ban)\s+/, "").replace(/\s+/g, " ").trim();

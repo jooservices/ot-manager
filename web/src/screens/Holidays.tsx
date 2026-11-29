@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Confirm, Dialog } from "../components/Dialog";
-import { Head, IconButton, Table } from "../components/Table";
+import { ChangeNotice } from "../components/ChangeNotice";
+import { RowActions } from "../components/RowActions";
+import { Head, Table } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { isoToVn, weekdayNames } from "../lib/format";
@@ -88,7 +90,6 @@ export function Holidays() {
   const all = useData().holidays;
   const inYear = useMemo(() => all.filter((h) => h.day.startsWith(`${year}-`)).sort((x, y) => x.day.localeCompare(y.day)), [all, year]);
   const byDay = useMemo(() => new Map(all.map((h) => [h.day, h])), [all]);
-  const note = app.notice?.view === "ngay-le" ? app.notice.text : "";
 
   const cols = useMemo<Col<Holiday>[]>(() => [
     { label: "#", cls: "num", cell: (_h, n) => String(n) },
@@ -96,7 +97,7 @@ export function Holidays() {
     { label: "Thứ", sort: (h) => wdOfIso(h.day), cell: (h) => weekdayNames[wdOfIso(h.day)] },
     { label: "Tên ngày lễ", sort: (h) => h.name, cell: (h) => h.name },
     { label: "Nguồn", sort: (h) => h.src, cell: (h) => <span className="chip neutral">{h.src || "Thêm tay"}</span> },
-    { label: "Thao tác", cell: (h) => (<span className="acts-cell"><IconButton label="Sửa tên" icon="edit" onClick={() => setDay(h.day)} /><IconButton label="Xóa" icon="del" danger onClick={() => setDeleting(h)} /></span>) },
+    { label: "Thao tác", cell: (h) => <RowActions editLabel="Sửa tên" onEdit={() => setDay(h.day)} onDelete={() => setDeleting(h)} /> },
   ], []);
   const filters = useMemo<Filter<Holiday>[]>(() => [
     { label: "Tháng", options: () => Array.from({ length: 12 }, (_v, i): [string, string] => [p2(i + 1), `Tháng ${i + 1}`]), test: (h, v) => h.day.slice(5, 7) === v },
@@ -112,7 +113,7 @@ export function Holidays() {
   return (
     <>
       <Head title="Ngày lễ" sub="Ngày lễ dùng chung cho mọi phòng và được ưu tiên hơn ngày nghỉ hằng tuần." />
-      {note && <div className="alert info" role="status">{note} Tính OT sẽ tính lại theo thay đổi này. <a className="link" href="#tinh-ot">Xem Tính OT</a></div>}
+      <ChangeNotice view="ngay-le" />
       <div className="note">Mặc định 2026: ngày nghỉ lễ hưởng lương theo Điều 112 Bộ luật Lao động 2019 và Ngày Văn hóa Việt Nam (24/11) theo Nghị quyết 28/2026/QH16. Ngày nghỉ hoán đổi làm bù của khối nhà nước không nằm trong danh sách.</div>
       <section className="card">
         <div className="toolbar">

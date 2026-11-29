@@ -33,6 +33,8 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   },
 ];
 
+const NEEDS_FILES = "Cần có file Duyệt OT hoặc file Chấm công trước khi tính OT.";
+
 /** The nav entry a view belongs to: both calculation views live under "Tính OT". */
 export const navOf = (view: ViewId): ViewId => (view === "tinh-ot-chi-tiet" ? "tinh-ot" : view);
 
@@ -48,7 +50,8 @@ export interface ShellProps {
 export function Shell({ view, dirty, discard, children }: ShellProps) {
   const app = useApp();
   const [leaving, setLeaving] = useState<ViewId | null>(null);
-  const months = app.boot?.months ?? [];
+  const boot = app.boot;
+  const months = boot?.months ?? [];
 
   useEffect(() => {
     if (!dirty) return;
@@ -57,6 +60,9 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // The calculation has nothing to work on until a file is loaded: until then its entry cannot be used.
+  const ready = boot !== null && (boot.files.ot.loaded || boot.files.bcc.loaded);
+  const blocked = (id: ViewId) => id === "tinh-ot" && !ready;
   const go = (target: ViewId) => {
     window.location.hash = hashOf(target);
   };
@@ -84,8 +90,13 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
                   key={n.id}
                   href={hashOf(n.id)}
                   aria-current={navOf(view) === n.id ? "page" : undefined}
+                  aria-disabled={blocked(n.id) || undefined}
+                  title={blocked(n.id) ? NEEDS_FILES : undefined}
+                  tabIndex={blocked(n.id) ? -1 : undefined}
                   onClick={(e) => {
-                    if (dirty && n.id !== view) {
+                    if (blocked(n.id)) {
+                      e.preventDefault();
+                    } else if (dirty && n.id !== view) {
                       e.preventDefault();
                       setLeaving(n.id);
                     }

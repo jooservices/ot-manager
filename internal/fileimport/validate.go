@@ -26,6 +26,10 @@ type Report struct {
 	Warnings []string
 	Rows     []Row
 	Groups   []string
+	// Units are the distinct departments named by the rows of an OT list, in file order.
+	Units []string
+	// Created are the departments the import added because they did not exist yet.
+	Created []string
 }
 
 // problems collects the errors and warnings found while reading.

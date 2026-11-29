@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ChangeNotice } from "../components/ChangeNotice";
 import { Head } from "../components/Table";
 import { api } from "../lib/api";
 import { useApp, useData } from "../state/AppState";
@@ -67,12 +68,11 @@ export function Rules({ onDirty }: { onDirty: (dirty: boolean) => void }) {
     app.setNotice("quy-tac-ot", "Đã lưu quy tắc OT.");
     app.say("Đã lưu quy tắc OT.");
   };
-  const note = app.notice?.view === "quy-tac-ot" ? app.notice.text : "";
 
   return (
     <>
       <Head title="Quy tắc OT" sub="Mốc giờ OT tối đa, hệ số OT và số giờ chuẩn dùng để tính tiền OT." />
-      {note && <div className="alert info" role="status">{note} Tính OT sẽ tính lại theo thay đổi này. <a className="link" href="#tinh-ot">Xem Tính OT</a></div>}
+      <ChangeNotice view="quy-tac-ot" />
       <section className="card">
         <h3 className="ctitle">Giờ OT tối đa</h3>
         <div className="fgrid">

@@ -150,3 +150,42 @@ func uniqueKey(key string, taken map[string]bool) string {
 	}
 	return key
 }
+
+// unitKey is what makes two spellings of a department the same: no case, no accents, no leading "Phòng" or "Ban".
+func unitKey(name string) string {
+	words := strings.Fields(textfold.Fold(name))
+	if len(words) > 1 && (words[0] == "phong" || words[0] == "ban") {
+		words = words[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+// EnsureNamed adds a department for every name that matches none, with the default rest days (Sunday), and returns the
+// names it added. A name that matches an existing department by unitKey is left alone.
+func (s Departments) EnsureNamed(ctx context.Context, names []string) ([]string, error) {
+	ds, err := s.st.Departments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	known := make(map[string]bool, len(ds))
+	for _, d := range ds {
+		known[unitKey(d.Name)] = true
+	}
+	var created []string
+	for _, n := range names {
+		name := strings.TrimSpace(n)
+		if name == "" || known[unitKey(name)] {
+			continue
+		}
+		key, err := s.SuggestKey(ctx, name)
+		if err != nil {
+			return created, err
+		}
+		if _, err := s.Create(ctx, DepartmentInput{Name: name, Key: key, SunOff: true}); err != nil {
+			return created, err
+		}
+		known[unitKey(name)] = true
+		created = append(created, name)
+	}
+	return created, nil
+}

@@ -64,6 +64,7 @@ export interface ImportResult {
   warnings: string[];
   count: number;
   groups: string[];
+  created: string[];
 }
 
 export interface Kpi {

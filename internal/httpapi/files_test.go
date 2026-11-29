@@ -307,3 +307,13 @@ func TestSeedingErrorsAreMapped(t *testing.T) {
 	testkit.Eq(t, "state fails", e.status("GET", "/api/state", nil), http.StatusInternalServerError)
 	testkit.Eq(t, "reset fails", e.status("POST", "/api/reset", nil), http.StatusNoContent)
 }
+
+func TestImportingAnOvertimeFileReportsAndStoresTheDepartmentsItCreated(t *testing.T) {
+	e := newEnv(t)
+	r := otRow("Đặng Thu Hoa")
+	r[fileimport.OTUnit] = "Bảo trì"
+	res := decode[importResult](t, e.call("POST", "/api/files/ot", upload("ot.xls", r)))
+	testkit.Eq(t, "created", strings.Join(res.Created, ","), "Bảo trì")
+	b := decode[bootstrap](t, e.call("GET", "/api/bootstrap", nil))
+	testkit.Eq(t, "departments", len(b.Departments), 1)
+}

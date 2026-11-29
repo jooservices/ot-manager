@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Icon, type IconName } from "../icons";
 import { monthLabel } from "../lib/format";
+import { useTheme } from "../lib/theme";
 import { MONTH_VIEWS, type ViewId, hashOf } from "../lib/route";
 import { useApp } from "../state/AppState";
 import { Busy, Confirm, Toast } from "./Dialog";
@@ -37,7 +38,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 const NEEDS_FILES = "Cần có file Duyệt OT hoặc file Chấm công trước khi tính OT.";
 
 /** The nav entry a view belongs to: both calculation views live under "Tính OT". */
-export const navOf = (view: ViewId): ViewId => (view === "tinh-ot-chi-tiet" ? "tinh-ot" : view);
+export const navOf = (view: ViewId): ViewId => (view.startsWith("tinh-ot") ? "tinh-ot" : view);
 
 export interface ShellProps {
   view: ViewId;
@@ -64,6 +65,7 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
   // The calculation has nothing to work on until a file is loaded: until then its entry cannot be used.
   const ready = boot !== null && (boot.files.ot.loaded || boot.files.bcc.loaded);
   const blocked = (id: ViewId) => id === "tinh-ot" && !ready;
+  const [theme, toggleTheme] = useTheme();
   const go = (target: ViewId) => {
     window.location.hash = hashOf(target);
   };
@@ -72,6 +74,7 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
       <header className="appbar">
         <h1>Quản lý OT</h1>
         <span className="grow" />
+        <button className="ibtn theme" type="button" title={theme === "dark" ? "Giao diện sáng" : "Giao diện tối"} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} onClick={toggleTheme}><Icon name={theme === "dark" ? "sun" : "moon"} /></button>
         {MONTH_VIEWS.includes(view) && months.length > 0 && (
           <label className="mselect">
             Tháng
@@ -114,7 +117,7 @@ export function Shell({ view, dirty, discard, children }: ShellProps) {
       </div>
       <footer className="foot">© 2026 · Made by ciu bự for Zú lép</footer>
       <Busy text={app.busy} />
-      <Toast message={app.toast} onClose={app.clearToast} />
+      <Toast message={app.toast} undo={app.toastUndo} onClose={app.clearToast} />
       {leaving && (
         <Confirm title="Có thay đổi chưa lưu" label="Rời trang" onClose={() => setLeaving(null)} onYes={() => { const target = leaving; setLeaving(null); discard(); go(target); }}>
           Bạn đã sửa Quy tắc OT nhưng chưa lưu. Rời trang sẽ bỏ các thay đổi này.

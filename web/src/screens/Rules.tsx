@@ -55,6 +55,7 @@ export function Rules({ onDirty }: { onDirty: (dirty: boolean) => void }) {
   const [draft, setDraft] = useState<Settings>(saved);
   const [error, setError] = useState("");
   const dirty = isDirty(draft, saved);
+  const live = dirty ? validateRules(draft) : ""; // what is wrong is said while the person types, not only on Lưu
   useEffect(() => setDraft(saved), [saved]); // what is saved changed (after saving, or the data arrived): show it
   useEffect(() => {
     onDirty(dirty);
@@ -123,7 +124,7 @@ export function Rules({ onDirty }: { onDirty: (dirty: boolean) => void }) {
         </div>
         <p className="cnote">Lương giờ = lương tháng ÷ số giờ chuẩn. Từng nhân sự vẫn sửa tay được.</p>
       </section>
-      {error && <p className="err" role="alert">{error}</p>}
+      {(error || live) && <p className="err" role="alert">{error || live}</p>}
       <div className="actions">
         <button className="btn" type="button" onClick={() => { setDraft(DEFAULT_RULES); setError(""); app.say("Đã đưa về giá trị mặc định. Bấm Lưu để áp dụng."); }}><Icon name="refresh" />Khôi phục mặc định</button>
         <button className="btn" type="button" disabled={!dirty} onClick={() => { setDraft(saved); setError(""); }}><Icon name="undo" />Hủy thay đổi</button>

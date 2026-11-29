@@ -4,6 +4,12 @@ export const TYPE_NAME: Record<string, string> = { ordinary: "Thường", rest: 
 export const BAND_NAME = ["0h–6h", "6h–22h", "22h–24h"];
 const TYPE_ORDER = ["ordinary", "rest", "holiday"];
 
+/** How much of the monthly OT cap a person has used: 0.8 is 80%, 1 is the whole cap. */
+export const capShare = (minutes: number, capHours: number): number => minutes / 60 / capHours;
+
+/** From this share of the cap on, the person is told they are close to it. */
+export const NEAR_CAP = 0.8;
+
 /** A pay coefficient with one decimal and a comma: 1,5 and 2,0. */
 export const coefText = (c: number): string => c.toLocaleString("vi-VN", { minimumFractionDigits: 1 });
 

@@ -165,3 +165,27 @@ DELETE FROM files WHERE kind = 'bcc' AND NOT EXISTS (SELECT 1 FROM attendance_ro
 
 -- name: ForgetAttendanceBatchesIfEmpty :exec
 DELETE FROM import_batches WHERE kind = 'bcc' AND NOT EXISTS (SELECT 1 FROM attendance_rows);
+
+-- name: GetHash :one
+SELECT name, at FROM import_hashes WHERE kind = ? AND hash = ?;
+
+-- name: InsertHash :exec
+INSERT OR IGNORE INTO import_hashes (kind, hash, name, at, batch_id) VALUES (?, ?, ?, ?, ?);
+
+-- name: DeleteHashesOfBatch :exec
+DELETE FROM import_hashes WHERE batch_id = ?;
+
+-- name: DeleteHashesOfKind :exec
+DELETE FROM import_hashes WHERE kind = ?;
+
+-- name: ForgetOtHashesIfEmpty :exec
+DELETE FROM import_hashes WHERE kind = 'ot' AND NOT EXISTS (SELECT 1 FROM ot_rows);
+
+-- name: ForgetAttendanceHashesIfEmpty :exec
+DELETE FROM import_hashes WHERE kind = 'bcc' AND NOT EXISTS (SELECT 1 FROM attendance_rows);
+
+-- name: ListOtMonths :many
+SELECT DISTINCT month FROM ot_rows ORDER BY month;
+
+-- name: ListAttendanceMonths :many
+SELECT DISTINCT month FROM attendance_rows ORDER BY month;

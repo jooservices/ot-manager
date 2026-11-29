@@ -181,6 +181,7 @@ func (s Departments) EnsureNamed(ctx context.Context, names []string) ([]string,
 		if err != nil {
 			return created, err
 		}
+		key = fitKey(key)
 		if _, err := s.Create(ctx, DepartmentInput{Name: name, Key: key, SunOff: true}); err != nil {
 			return created, err
 		}
@@ -188,4 +189,12 @@ func (s Departments) EnsureNamed(ctx context.Context, names []string) ([]string,
 		created = append(created, name)
 	}
 	return created, nil
+}
+
+// fitKey makes a suggested key usable without asking: at least three letters, padded with X.
+func fitKey(key string) string {
+	for len(key) < 3 {
+		key += "X"
+	}
+	return key
 }

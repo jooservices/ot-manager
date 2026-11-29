@@ -6,6 +6,7 @@ import { Data } from "./screens/Data";
 import { Departments } from "./screens/Departments";
 import { FileScreen } from "./screens/FileScreen";
 import { Holidays } from "./screens/Holidays";
+import { RangeOt } from "./screens/RangeOt";
 import { Log } from "./screens/Log";
 import { People } from "./screens/People";
 import { Rules } from "./screens/Rules";
@@ -30,7 +31,8 @@ export function App() {
       {app.loadError && <div className="alert" role="alert">{app.loadError}</div>}
       {view === "duyet-ot" && <FileScreen kind="ot" />}
       {view === "cham-cong" && <FileScreen kind="bcc" />}
-      {(view === "tinh-ot" || view === "tinh-ot-chi-tiet") && <Calculation tab={view} initial={params} />}
+      {(view === "tinh-ot" || view === "tinh-ot-chi-tiet" || view === "tinh-ot-phong") && <Calculation tab={view} initial={params} />}
+      {view === "tinh-ot-nhieu-thang" && <RangeOt />}
       {view === "nhan-su" && <People initial={params} />}
       {view === "phong-ban" && <Departments />}
       {view === "ngay-le" && <Holidays />}

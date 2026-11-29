@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jooservices/ot-manager/internal/backup"
 	"github.com/jooservices/ot-manager/internal/calculation"
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/importer"
@@ -24,6 +25,7 @@ type Data interface {
 	Rows(ctx context.Context, kind store.Kind, month int) ([]store.Row, error)
 	Batches(ctx context.Context, kind store.Kind) ([]store.Batch, error)
 	Months(ctx context.Context) ([]int, error)
+	MonthsOf(ctx context.Context, kind store.Kind) ([]int, error)
 	Backup(ctx context.Context) ([]byte, error)
 	Restore(ctx context.Context, data []byte) error
 	LogEntries(ctx context.Context, limit int64) ([]store.LogEntry, error)
@@ -46,8 +48,9 @@ type Config struct {
 	Calculation calculation.Service
 	Data        Data
 	Maintenance Maintenance
-	Shutdown    func() // stops the application
-	Web         fs.FS  // the built user interface
+	Backups     func() (dir string, files []backup.Info, err error) // the automatic backups kept next to the data
+	Shutdown    func()                                              // stops the application
+	Web         fs.FS                                               // the built user interface
 	Version     string
 	Now         func() time.Time
 	Logf        func(format string, args ...any) // where unexpected errors are written
@@ -77,34 +80,38 @@ func New(c Config) http.Handler {
 
 func (a *api) routes() map[string]route {
 	return map[string]route{
-		"GET /api/health":                    a.health,
-		"GET /api/bootstrap":                 a.bootstrap,
-		"GET /api/departments/suggest-key":   a.suggestKey,
-		"POST /api/departments":              a.createDepartment,
-		"PUT /api/departments/{id}":          a.updateDepartment,
-		"DELETE /api/departments/{id}":       a.deleteDepartment,
-		"POST /api/employees":                a.createEmployee,
-		"PUT /api/employees/{id}":            a.updateEmployee,
-		"DELETE /api/employees/{id}":         a.deleteEmployee,
-		"POST /api/holidays":                 a.saveHoliday,
-		"POST /api/holidays/range":           a.saveHolidayRange,
-		"DELETE /api/holidays/{day}":         a.deleteHoliday,
-		"PUT /api/rules":                     a.putRules,
-		"POST /api/files/{kind}":             a.importFile,
-		"DELETE /api/files/{kind}":           a.clearFile,
-		"GET /api/data/{kind}":               a.fileRows,
-		"POST /api/data/{kind}/{id}/resolve": a.resolveRow,
-		"DELETE /api/data/{kind}/rows":       a.deleteRows,
-		"PUT /api/data/{kind}/{id}":          a.editRow,
-		"POST /api/data/{kind}/undo":         a.undoImport,
-		"GET /api/calculation":               a.calculate,
-		"GET /api/export":                    a.export,
-		"POST /api/seed/{part}":              a.seed,
-		"POST /api/reset":                    a.reset,
-		"GET /api/state":                     a.state,
-		"GET /api/log":                       a.activityLog,
-		"GET /api/backup":                    a.backup,
-		"POST /api/restore":                  a.restore,
-		"POST /api/shutdown":                 a.shutdown,
+		"GET /api/health":                      a.health,
+		"GET /api/bootstrap":                   a.bootstrap,
+		"GET /api/departments/suggest-key":     a.suggestKey,
+		"POST /api/departments":                a.createDepartment,
+		"PUT /api/departments/{id}":            a.updateDepartment,
+		"DELETE /api/departments/{id}":         a.deleteDepartment,
+		"POST /api/employees":                  a.createEmployee,
+		"PUT /api/employees/{id}":              a.updateEmployee,
+		"DELETE /api/employees/{id}":           a.deleteEmployee,
+		"POST /api/holidays":                   a.saveHoliday,
+		"POST /api/holidays/range":             a.saveHolidayRange,
+		"DELETE /api/holidays/{day}":           a.deleteHoliday,
+		"PUT /api/rules":                       a.putRules,
+		"POST /api/files/{kind}":               a.importFile,
+		"DELETE /api/files/{kind}":             a.clearFile,
+		"GET /api/data/{kind}":                 a.fileRows,
+		"POST /api/data/{kind}/{id}/resolve":   a.resolveRow,
+		"DELETE /api/data/{kind}/rows":         a.deleteRows,
+		"PUT /api/data/{kind}/{id}":            a.editRow,
+		"POST /api/data/{kind}/undelete":       a.undelete,
+		"DELETE /api/data/{kind}/batches/{id}": a.deleteBatch,
+		"GET /api/backups":                     a.backups,
+		"POST /api/employees/bulk":             a.createPeople,
+		"POST /api/data/{kind}/undo":           a.undoImport,
+		"GET /api/calculation":                 a.calculate,
+		"GET /api/export":                      a.export,
+		"POST /api/seed/{part}":                a.seed,
+		"POST /api/reset":                      a.reset,
+		"GET /api/state":                       a.state,
+		"GET /api/log":                         a.activityLog,
+		"GET /api/backup":                      a.backup,
+		"POST /api/restore":                    a.restore,
+		"POST /api/shutdown":                   a.shutdown,
 	}
 }

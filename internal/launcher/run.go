@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jooservices/ot-manager/internal/backup"
 	"github.com/jooservices/ot-manager/internal/calculation"
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/httpapi"
@@ -52,6 +53,10 @@ func services(st *store.Store, o Options, stop func()) httpapi.Config {
 		Rules: rules.New(logged), Importer: importer.New(logged), Calculation: calculation.New(st, rules.New(st)), Data: logged,
 		Maintenance: maintenance.New(logged, directory.NewHolidays(st), seed),
 		Shutdown:    stop, Web: o.Web, Version: o.Version,
+		Backups: func() (string, []backup.Info, error) {
+			files, err := backup.List(backupDir(o.DataDir))
+			return backupDir(o.DataDir), files, err
+		},
 	}
 }
 
@@ -104,8 +109,15 @@ func serve(ctx context.Context, ln net.Listener, st *store.Store, o Options) err
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdown)
+	_, kept := backup.Keep(context.Background(), backupDir(o.DataDir), st.Backup, time.Now(), backupsKept)
+	return errors.Join(srv.Shutdown(shutdown), kept)
 }
+
+// backupsKept is how many automatic backups stay; each time the application stops one is added.
+const backupsKept = 10
+
+// backupDir is the folder of the automatic backups, next to the database.
+func backupDir(dataDir string) string { return filepath.Join(dataDir, "backups") }
 
 // announce tells the user where the application is and opens the browser unless asked not to.
 func (o Options) announce(base, state string) error {

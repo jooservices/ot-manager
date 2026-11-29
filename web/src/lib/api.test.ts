@@ -60,7 +60,7 @@ describe("api", () => {
     await api.saveHolidayRange("2026-02-01", "2026-02-03", "Tết");
     await api.deleteHoliday("2026-01-01");
     await api.saveRules({} as never);
-    await api.importFile("ot", "ot.xls", [["a"]]);
+    await api.importFile("ot", "ot.xls", [["a"]], "abc");
     await api.clearFile("bcc");
     expect((await api.fileRows("ot", 202607)).rows).toEqual([]);
     await api.resolveRow("bcc", 5, true);

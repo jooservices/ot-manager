@@ -64,6 +64,14 @@ type ImportBatch struct {
 	At   string
 }
 
+type ImportHash struct {
+	Kind    string
+	Hash    string
+	Name    string
+	At      string
+	BatchID int64
+}
+
 type OtRow struct {
 	ID       int64
 	Month    int64

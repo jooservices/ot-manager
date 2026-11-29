@@ -9,6 +9,7 @@ const fixtures = join(import.meta.dirname, "fixtures");
 const go = (page: Page, name: RegExp | string) => page.getByRole("link", { name }).click();
 const seed = async (page: Page, ...names: string[]) => {
   await page.goto("/#du-lieu");
+  await page.locator("details.advanced").evaluate((d: HTMLDetailsElement) => { d.open = true; });
   for (const name of names) {
     await page.getByRole("button", { name: `Nạp ${name} mẫu` }).click();
     await expect(page.getByText(`Đã nạp ${name} mẫu.`)).toBeVisible();
@@ -40,6 +41,7 @@ test("starts empty, in the layout of the design, and says what to do", async ({ 
 
 test("people need their departments, then the sample data fills each screen", async ({ page }) => {
   await page.goto("/#du-lieu");
+  await page.locator("details.advanced").evaluate((d: HTMLDetailsElement) => { d.open = true; });
   await page.getByRole("button", { name: "Nạp Nhân sự mẫu" }).click();
   await expect(page.getByText("Hãy nạp phòng ban mẫu trước khi nạp nhân sự mẫu.")).toBeVisible();
   await seedAll(page);
@@ -157,7 +159,7 @@ test("rows can be edited, deleted by selection and removed with the last import"
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(page.getByText("Đã lưu dòng.")).toBeVisible();
   await page.getByRole("button", { name: "Sửa" }).first().click();
-  await page.getByRole("dialog").getByLabel("Ngày đăng ký").fill("99/99/2026");
+  await page.getByRole("dialog").getByLabel("Ngày đăng ký", { exact: true }).fill("99/99/2026");
   await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
   await expect(page.getByRole("dialog").getByText(/Ngày đăng ký không hợp lệ/)).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Hủy" }).click();
@@ -171,6 +173,32 @@ test("rows can be edited, deleted by selection and removed with the last import"
   await page.getByRole("dialog").getByRole("button", { name: "Xóa" }).click();
   await expect(page.getByText("Đã xóa 35 dòng.")).toBeVisible();
   await expect(page.getByText("Kéo thả file Excel vào đây")).toBeVisible();
+});
+
+test("the same file is not imported twice, and the calculation can be seen by department and over months", async ({ page }) => {
+  await reset(page);
+  await seedAll(page);
+  await page.goto("/#duyet-ot");
+  const original = join(samples, "1 DS KY OT.xls");
+  await page.getByLabel("Chọn file Excel").setInputFiles(original);
+  await page.getByRole("dialog", { name: "Đã nhập file" }).getByRole("button", { name: "Đóng" }).click();
+  await page.getByLabel("Chọn file Excel").setInputFiles(original);
+  const same = page.getByRole("dialog", { name: "File này đã được nhập" });
+  await expect(same.getByText(/giống hệt file/)).toBeVisible();
+  await same.getByRole("button", { name: "Đóng" }).click();
+  await page.goto("/#tinh-ot-phong");
+  await expect(page.getByRole("table", { name: "Theo phòng ban" })).toBeVisible();
+  await page.getByRole("link", { name: "Nhiều tháng" }).click();
+  await expect(page.getByRole("table", { name: "Nhiều tháng" }).getByRole("row").nth(1)).toBeVisible();
+});
+
+test("the theme can be switched and is remembered", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Chuyển sang giao diện sáng" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Chuyển sang giao diện tối" }).click();
 });
 
 test("importing the OT list creates the departments it names and offers to add the people", async ({ page }) => {

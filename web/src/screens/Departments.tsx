@@ -13,7 +13,7 @@ import type { DepartmentView } from "../types";
 
 const restChips = (d: DepartmentView) => (
   <span className="chips">
-    {d.satOff || d.sunOff ? (<>{d.satOff && <span className="chip wait">Thứ Bảy</span>}{d.sunOff && <span className="chip bad">Chủ nhật</span>}</>) : <span className="chip neutral">Không có</span>}
+    {d.satOff || d.sunOff ? (<>{d.satOff && <span className="chip info">Thứ Bảy</span>}{d.sunOff && <span className="chip wait">Chủ nhật</span>}</>) : <span className="chip neutral">Không có</span>}
   </span>
 );
 

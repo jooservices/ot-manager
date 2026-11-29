@@ -78,14 +78,19 @@ export function Busy({ text }: { text: string }) {
 }
 
 /** The toast: a short message at the bottom that goes away by itself. */
-export function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+export function Toast({ message, undo, onClose }: { message: string; undo?: (() => void) | null; onClose: () => void }) {
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(onClose, 3600);
+    const timer = setTimeout(onClose, undo ? 9000 : 3600);
     return () => clearTimeout(timer);
-  }, [message, onClose]);
+  }, [message, undo, onClose]);
   if (!message) return null;
-  return <div className="toast" role="status">{message}</div>;
+  return (
+    <div className="toast" role="status">
+      {message}
+      {undo && <button className="link" type="button" onClick={() => { onClose(); undo(); }}><Icon name="undo" />Hoàn tác</button>}
+    </div>
+  );
 }
 
 /** The list of messages in a dialog: a bold heading with the count, at most `max` items. */

@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as excel from "../lib/excel";
 import { Holidays } from "./Holidays";
 import { boot } from "../test/fixtures";
 import { exerciseTable, renderScreen, stubApi } from "../test/helpers";
@@ -9,6 +10,8 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+vi.mock("../lib/excel", async (original) => ({ ...(await original<typeof import("../lib/excel")>()), readSheet: vi.fn() }));
 
 const open = async (holidays = boot().holidays) => {
   vi.setSystemTime(new Date("2026-05-10T00:00:00Z"));
@@ -133,5 +136,65 @@ describe("Holidays", () => {
     await userEvent.type(dialog().getByLabelText("Đến ngày"), "01/06/2026");
     await userEvent.click(dialog().getByRole("button", { name: "Lưu" }));
     expect(await screen.findByText("Tối đa 31 ngày liên tiếp.")).toBeVisible();
+  });
+
+  it("deletes the holidays that were selected, after confirming", async () => {
+    vi.setSystemTime(new Date("2026-05-10T00:00:00Z"));
+    const api = stubApi({
+      "GET /api/bootstrap": { body: boot({ holidays: [{ day: "2026-09-01", name: "Liền kề", src: "" }, { day: "2026-09-02", name: "Quốc khánh", src: "" }] }) },
+      "DELETE /api/holidays/2026-09-01": {}, "DELETE /api/holidays/2026-09-02": {},
+    });
+    renderScreen(<Holidays />);
+    await screen.findByText("2026");
+    await userEvent.click(screen.getByLabelText("Chọn các dòng trong trang"));
+    await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (2)" }));
+    expect(dialog().getByText("Xóa 2 ngày lễ đã chọn? Thao tác này không hoàn tác.")).toBeVisible();
+    await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
+    await waitFor(() => expect(api.calls).toContain("DELETE /api/holidays/2026-09-02"));
+    expect(await screen.findByText("Đã xóa 2 ngày lễ.")).toBeVisible();
+  });
+
+  it("asks about one selected holiday by its name", async () => {
+    vi.setSystemTime(new Date("2026-05-10T00:00:00Z"));
+    stubApi({ "GET /api/bootstrap": { body: boot({ holidays: [{ day: "2026-09-02", name: "Quốc khánh", src: "" }] }) }, "DELETE /api/holidays/2026-09-02": {} });
+    renderScreen(<Holidays />);
+    await screen.findByText("2026");
+    await userEvent.click(screen.getByLabelText("Chọn dòng 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (1)" }));
+    expect(dialog().getByText("Xóa ngày lễ “Quốc khánh” (02/09/2026)? Thao tác này không hoàn tác.")).toBeVisible();
+    await userEvent.click(dialog().getByRole("button", { name: "Hủy" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (1)" }));
+    await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
+    expect(await screen.findByText("Đã xóa 02/09/2026.")).toBeVisible();
+  });
+
+  it("adds the holidays of a file and says how many rows it could not read", async () => {
+    vi.mocked(excel.readSheet).mockResolvedValue([["Ngày", "Tên"], [46380, "Nghỉ công ty"], ["xx", "Lạ"]]);
+    vi.setSystemTime(new Date("2026-05-10T00:00:00Z"));
+    const api = stubApi({ "GET /api/bootstrap": { body: boot() }, "POST /api/holidays": { body: { day: "2026-12-24", name: "Nghỉ công ty", src: "" } } });
+    renderScreen(<Holidays />);
+    await screen.findByText("2026");
+    await userEvent.upload(screen.getByLabelText("Chọn file ngày lễ"), new File([new Uint8Array(4)], "ngay-le.xlsx"));
+    await waitFor(() => expect(api.bodies).toContainEqual({ day: "2026-12-24", name: "Nghỉ công ty" }));
+    expect(await screen.findByText("Đã thêm 1 ngày lễ; bỏ qua 1 dòng không đọc được.")).toBeVisible();
+    vi.mocked(excel.readSheet).mockResolvedValue([["Ngày", "Tên"], [46380, "Nghỉ công ty"]]);
+    await userEvent.upload(screen.getByLabelText("Chọn file ngày lễ"), new File([new Uint8Array(4)], "ngay-le.xlsx"));
+    expect(await screen.findByText("Đã thêm 1 ngày lễ.")).toBeVisible();
+  });
+
+  it("says why a holiday file could not be read, and ignores an empty choice", async () => {
+    vi.mocked(excel.readSheet).mockRejectedValue(new Error("File hỏng."));
+    vi.setSystemTime(new Date("2026-05-10T00:00:00Z"));
+    stubApi({ "GET /api/bootstrap": { body: boot() } });
+    renderScreen(<Holidays />);
+    await screen.findByText("2026");
+    const input = screen.getByLabelText("Chọn file ngày lễ");
+    const open = vi.spyOn(input, "click");
+    await userEvent.click(screen.getByRole("button", { name: "Nhập từ file Excel" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    fireEvent.change(input, { target: { files: [] } });
+    await userEvent.upload(input, new File([new Uint8Array(4)], "ngay-le.xlsx"));
+    expect(await screen.findByText("File hỏng.")).toBeVisible();
   });
 });

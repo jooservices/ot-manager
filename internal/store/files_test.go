@@ -113,38 +113,38 @@ func TestCorruptImportTimeIsReported(t *testing.T) {
 func TestAddRowsKeepsWhatIsStoredAndMarksTheConflicts(t *testing.T) {
 	for _, k := range []Kind{KindOvertime, KindAttendance} {
 		s := newStore(t)
-		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", []Row{{Month: 202611, Data: `[1]`}, {Month: 202611, Data: `[2]`}}, nil))
+		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", "", []Row{{Month: 202611, Data: `[1]`}, {Month: 202611, Data: `[2]`}}, nil))
 		first := testkit.Must(s.Rows(ctx, k, 0)).At(t)
 		testkit.Eq(t, "two rows", [3]any{len(first), first[0].Conflict, first[0].ID > 0}, [3]any{2, "", true})
-		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", []Row{{Month: 202612, Data: `[3]`}}, map[int64]string{first[1].ID: `[9]`}))
+		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", "", []Row{{Month: 202612, Data: `[3]`}}, map[int64]string{first[1].ID: `[9]`}))
 		rows := testkit.Must(s.Rows(ctx, k, 0)).At(t)
 		testkit.Eq(t, "three rows", len(rows), 3)
 		testkit.Eq(t, "marked", rows[1].Conflict, `[9]`)
 		testkit.Eq(t, "file name", testkit.Must(s.FileInfo(ctx, k)).At(t).Name, "b.xls")
-		testkit.NoError(t, s.AddRows(ctx, k, "c.xls", nil, nil))
+		testkit.NoError(t, s.AddRows(ctx, k, "c.xls", "", nil, nil))
 		testkit.Eq(t, "a new import settles the old marks", testkit.Must(s.Rows(ctx, k, 0)).At(t)[1].Conflict, "")
 	}
-	testkit.ErrIs(t, "unknown", newStore(t).AddRows(ctx, "x", "a", nil, nil), ErrUnknownKind)
+	testkit.ErrIs(t, "unknown", newStore(t).AddRows(ctx, "x", "a", "", nil, nil), ErrUnknownKind)
 }
 
 func TestAddRowsFailsOnAClosedStoreAndOnAMarkForAMissingRow(t *testing.T) {
 	s := newStore(t)
 	testkit.NoError(t, s.Close())
-	testkit.Fails(t, "closed", s.AddRows(ctx, KindOvertime, "a", nil, nil))
+	testkit.Fails(t, "closed", s.AddRows(ctx, KindOvertime, "a", "", nil, nil))
 }
 
 func TestARowCanBeReadReplacedAndSettled(t *testing.T) {
 	for _, k := range []Kind{KindOvertime, KindAttendance} {
 		s := newStore(t)
-		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", []Row{{Month: 202611, Data: `[1]`}}, nil))
+		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", "", []Row{{Month: 202611, Data: `[1]`}}, nil))
 		id := testkit.Must(s.Rows(ctx, k, 0)).At(t)[0].ID
-		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", nil, map[int64]string{id: `[2]`}))
+		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", "", nil, map[int64]string{id: `[2]`}))
 		got := testkit.Must(s.Row(ctx, k, id)).At(t)
 		testkit.Eq(t, "read", [3]any{got.Data, got.Conflict, got.Month}, [3]any{`[1]`, `[2]`, 202611})
 		testkit.NoError(t, s.UpdateRow(ctx, k, Row{ID: id, Month: 202612, Data: `[2]`}))
 		got = testkit.Must(s.Row(ctx, k, id)).At(t)
 		testkit.Eq(t, "replaced", [3]any{got.Data, got.Conflict, got.Month}, [3]any{`[2]`, "", 202612})
-		testkit.NoError(t, s.AddRows(ctx, k, "c.xls", nil, map[int64]string{id: `[3]`}))
+		testkit.NoError(t, s.AddRows(ctx, k, "c.xls", "", nil, map[int64]string{id: `[3]`}))
 		testkit.NoError(t, s.ClearConflict(ctx, k, id))
 		testkit.Eq(t, "settled", testkit.Must(s.Row(ctx, k, id)).At(t).Conflict, "")
 		_, err := s.Row(ctx, k, id+99)
@@ -166,20 +166,20 @@ func TestAddRowsReportsAFailureInsideTheTransaction(t *testing.T) {
 		{"clear", "DROP TABLE ot_rows"},
 	} {
 		s := newStore(t)
-		testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", []Row{{Month: 1, Data: "[1]"}}, nil))
+		testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", "", []Row{{Month: 1, Data: "[1]"}}, nil))
 		id := testkit.Must(s.Rows(ctx, KindOvertime, 0)).At(t)[0].ID
 		_, err := s.db.ExecContext(ctx, tc.trigger)
 		testkit.NoError(t, err)
-		testkit.Fails(t, tc.name, s.AddRows(ctx, KindOvertime, "b", []Row{{Month: 2, Data: "[2]"}}, map[int64]string{id: "[3]"}))
+		testkit.Fails(t, tc.name, s.AddRows(ctx, KindOvertime, "b", "", []Row{{Month: 2, Data: "[2]"}}, map[int64]string{id: "[3]"}))
 	}
 }
 
 func TestEachImportIsABatchAndCanBeRemovedAlone(t *testing.T) {
 	for _, k := range []Kind{KindOvertime, KindAttendance} {
 		s := newStore(t)
-		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", []Row{{Month: 1, Data: "[1]"}, {Month: 1, Data: "[2]"}}, nil))
-		testkit.NoError(t, s.AddRows(ctx, k, "none.xls", nil, nil))
-		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", []Row{{Month: 2, Data: "[3]"}}, nil))
+		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", "", []Row{{Month: 1, Data: "[1]"}, {Month: 1, Data: "[2]"}}, nil))
+		testkit.NoError(t, s.AddRows(ctx, k, "none.xls", "", nil, nil))
+		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", "", []Row{{Month: 2, Data: "[3]"}}, nil))
 		batches := testkit.Must(s.Batches(ctx, k)).At(t)
 		testkit.Eq(t, "two batches, the empty import is none", [3]any{len(batches), batches[0].Rows, batches[1].Name}, [3]any{2, 2, "b.xls"})
 		rows := testkit.Must(s.Rows(ctx, k, 0)).At(t)
@@ -221,13 +221,13 @@ func TestRemovingRowsFailsInsideTheTransaction(t *testing.T) {
 		"batch":      "CREATE TRIGGER no_batch BEFORE INSERT ON import_batches BEGIN SELECT RAISE(ABORT, 'no'); END",
 	} {
 		s := newStore(t)
-		testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", []Row{{Month: 1, Data: "[1]"}}, nil))
+		testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", "", []Row{{Month: 1, Data: "[1]"}}, nil))
 		id := testkit.Must(s.Rows(ctx, KindOvertime, 0)).At(t)[0].ID
 		batch := testkit.Must(s.Batches(ctx, KindOvertime)).At(t)[0].ID
 		_, err := s.db.ExecContext(ctx, trigger)
 		testkit.NoError(t, err)
 		if name == "batch" {
-			testkit.Fails(t, "new batch", s.AddRows(ctx, KindOvertime, "b", []Row{{Month: 1, Data: "[2]"}}, nil))
+			testkit.Fails(t, "new batch", s.AddRows(ctx, KindOvertime, "b", "", []Row{{Month: 1, Data: "[2]"}}, nil))
 			testkit.Fails(t, "new batch on replace", s.ReplaceFile(ctx, KindOvertime, "b", []Row{{Month: 1, Data: "[2]"}}))
 			continue
 		}
@@ -237,7 +237,7 @@ func TestRemovingRowsFailsInsideTheTransaction(t *testing.T) {
 		testkit.Fails(t, "batch rows", err)
 	}
 	s := newStore(t)
-	testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", []Row{{Month: 1, Data: "[1]"}}, nil))
+	testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", "", []Row{{Month: 1, Data: "[1]"}}, nil))
 	id := testkit.Must(s.Batches(ctx, KindOvertime)).At(t)[0].ID
 	_, err := s.db.ExecContext(ctx, "CREATE TRIGGER no_record BEFORE DELETE ON import_batches BEGIN SELECT RAISE(ABORT, 'no'); END")
 	testkit.NoError(t, err)
@@ -251,7 +251,7 @@ func TestForgettingAnEmptiedFileFailsInsideTheTransaction(t *testing.T) {
 	for _, k := range []Kind{KindOvertime, KindAttendance} {
 		for _, table := range []string{"import_batches", "files"} {
 			s := newStore(t)
-			testkit.NoError(t, s.AddRows(ctx, k, "a", []Row{{Month: 1, Data: "[1]"}}, nil))
+			testkit.NoError(t, s.AddRows(ctx, k, "a", "", []Row{{Month: 1, Data: "[1]"}}, nil))
 			id := testkit.Must(s.Rows(ctx, k, 0)).At(t)[0].ID
 			_, err := s.db.ExecContext(ctx, "CREATE TRIGGER no_forget BEFORE DELETE ON "+table+" BEGIN SELECT RAISE(ABORT, 'no'); END")
 			testkit.NoError(t, err)
@@ -259,4 +259,90 @@ func TestForgettingAnEmptiedFileFailsInsideTheTransaction(t *testing.T) {
 			testkit.Fails(t, string(k)+" "+table, err)
 		}
 	}
+}
+
+func TestAFileFingerprintIsRememberedUntilTheImportIsGone(t *testing.T) {
+	for _, k := range []Kind{KindOvertime, KindAttendance} {
+		s := newStore(t)
+		_, err := s.SeenFile(ctx, k, "abc")
+		testkit.ErrIs(t, "never seen", err, ErrNotFound)
+		testkit.NoError(t, s.AddRows(ctx, k, "a.xls", "abc", []Row{{Month: 1, Data: "[1]"}}, nil))
+		seen := testkit.Must(s.SeenFile(ctx, k, "abc")).At(t)
+		testkit.Eq(t, "seen", seen.Name, "a.xls")
+		testkit.NoError(t, s.AddRows(ctx, k, "b.xls", "def", []Row{{Month: 1, Data: "[2]"}}, nil))
+		batches := testkit.Must(s.Batches(ctx, k)).At(t)
+		_, err = s.DeleteBatch(ctx, k, batches[1].ID)
+		testkit.NoError(t, err)
+		_, err = s.SeenFile(ctx, k, "def")
+		testkit.ErrIs(t, "forgotten with its import", err, ErrNotFound)
+		testkit.Eq(t, "the other one stays", testkit.Must(s.SeenFile(ctx, k, "abc")).At(t).Name, "a.xls")
+		id := testkit.Must(s.Rows(ctx, k, 0)).At(t)[0].ID
+		_, err = s.DeleteRows(ctx, k, []int64{id})
+		testkit.NoError(t, err)
+		_, err = s.SeenFile(ctx, k, "abc")
+		testkit.ErrIs(t, "forgotten with the last row", err, ErrNotFound)
+	}
+	s := newStore(t)
+	testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a.xls", "abc", []Row{{Month: 1, Data: "[1]"}}, nil))
+	testkit.NoError(t, s.ReplaceFile(ctx, KindOvertime, "b.xls", nil))
+	_, err := s.SeenFile(ctx, KindOvertime, "abc")
+	testkit.ErrIs(t, "replaced", err, ErrNotFound)
+	testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a.xls", "abc", []Row{{Month: 1, Data: "[1]"}}, nil))
+	testkit.NoError(t, s.DeleteFile(ctx, KindOvertime))
+	_, err = s.SeenFile(ctx, KindOvertime, "abc")
+	testkit.ErrIs(t, "deleted", err, ErrNotFound)
+}
+
+func TestRememberingOrForgettingAFingerprintFailsInsideTheTransaction(t *testing.T) {
+	block := func(t *testing.T, s *Store, op string) {
+		t.Helper()
+		_, err := s.db.ExecContext(ctx, "CREATE TRIGGER no_hash BEFORE "+op+" ON import_hashes BEGIN SELECT RAISE(ABORT, 'no'); END")
+		testkit.NoError(t, err)
+	}
+	s := newStore(t)
+	block(t, s, "INSERT")
+	testkit.Fails(t, "remember", s.AddRows(ctx, KindOvertime, "a", "abc", []Row{{Month: 1, Data: "[1]"}}, nil))
+	for _, k := range []Kind{KindOvertime, KindAttendance} {
+		for name, run := range map[string]func(*Store, int64) error{
+			"replace":     func(s *Store, _ int64) error { return s.ReplaceFile(ctx, k, "b", nil) },
+			"delete file": func(s *Store, _ int64) error { return s.DeleteFile(ctx, k) },
+			"batch":       func(s *Store, batch int64) error { _, err := s.DeleteBatch(ctx, k, batch); return err },
+			"rows": func(s *Store, _ int64) error {
+				ids := testkit.Must(s.Rows(ctx, k, 0)).At(t)
+				_, err := s.DeleteRows(ctx, k, []int64{ids[0].ID})
+				return err
+			},
+		} {
+			s := newStore(t)
+			testkit.NoError(t, s.AddRows(ctx, k, "a", "abc", []Row{{Month: 1, Data: "[1]"}}, nil))
+			batch := testkit.Must(s.Batches(ctx, k)).At(t)[0].ID
+			block(t, s, "DELETE")
+			testkit.Fails(t, string(k)+" "+name, run(s, batch))
+		}
+	}
+}
+
+func TestResetForgetsImportsAndFingerprints(t *testing.T) {
+	s := newStore(t)
+	testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a.xls", "abc", []Row{{Month: 1, Data: "[1]"}}, nil))
+	testkit.NoError(t, s.Reset(ctx))
+	_, err := s.SeenFile(ctx, KindOvertime, "abc")
+	testkit.ErrIs(t, "fingerprint", err, ErrNotFound)
+	testkit.Eq(t, "batches", len(testkit.Must(s.Batches(ctx, KindOvertime)).At(t)), 0)
+	testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a.xls", "abc", []Row{{Month: 1, Data: "[1]"}}, nil))
+}
+
+func TestTheMonthsOfAFileAreListedOldestFirst(t *testing.T) {
+	for _, k := range []Kind{KindOvertime, KindAttendance} {
+		s := newStore(t)
+		testkit.NoError(t, s.AddRows(ctx, k, "a", "", []Row{{Month: 202608, Data: "[1]"}, {Month: 202607, Data: "[2]"}, {Month: 202608, Data: "[3]"}}, nil))
+		got := testkit.Must(s.MonthsOf(ctx, k)).At(t)
+		testkit.Eq(t, "months", [3]int{len(got), got[0], got[1]}, [3]int{2, 202607, 202608})
+	}
+	_, err := newStore(t).MonthsOf(ctx, "x")
+	testkit.ErrIs(t, "kind", err, ErrUnknownKind)
+	s := newStore(t)
+	testkit.NoError(t, s.Close())
+	_, err = s.MonthsOf(ctx, KindOvertime)
+	testkit.Fails(t, "closed", err)
 }

@@ -33,6 +33,8 @@ describe("App", () => {
     ["#cham-cong", "Chấm công"],
     ["#tinh-ot", "Tính OT"],
     ["#tinh-ot-chi-tiet", "Tính OT"],
+    ["#tinh-ot-phong", "Tính OT"],
+    ["#tinh-ot-nhieu-thang", "Tính OT"],
     ["#nhan-su", "Nhân sự"],
     ["#phong-ban", "Phòng ban"],
     ["#ngay-le", "Ngày lễ"],

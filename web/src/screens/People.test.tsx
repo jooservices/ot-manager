@@ -17,6 +17,20 @@ const open = async (initial: Record<string, string> = {}, wait = "BTR001") => {
 };
 const dialog = () => within(screen.getByRole("dialog"));
 
+describe("exporting the people", () => {
+  it("saves the list as a CSV file", async () => {
+    const create = vi.fn(() => "blob:people");
+    vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    stubApi();
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Xuất CSV" }));
+    expect(create).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("People", () => {
   it("lists the people, marks those without a department and says so above", async () => {
     stubApi();

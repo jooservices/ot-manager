@@ -14,7 +14,7 @@ import (
 )
 
 // tables lists every table with data, parents before children.
-var tables = []string{"departments", "employees", "holidays", "settings", "files", "import_batches", "ot_rows", "attendance_rows", "activity_log"}
+var tables = []string{"departments", "employees", "holidays", "settings", "files", "import_batches", "import_hashes", "ot_rows", "attendance_rows", "activity_log"}
 
 // ErrBadBackup is returned when a file offered for restore is not a backup of this version.
 var ErrBadBackup = errors.New("not a backup of this version")
@@ -36,8 +36,8 @@ func (s *Store) Backup(ctx context.Context) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// Restore replaces everything with the content of a backup made by Backup. It changes nothing when the data is
-// not a backup of the same schema version.
+// Restore replaces everything with the content of a backup made by Backup, by this version or by an older one (it is
+// brought up to date first). It changes nothing when the data is not a backup, or is one of a newer version.
 func (s *Store) Restore(ctx context.Context, data []byte) (err error) {
 	dir, err := makeTemp("", "ot-manager-restore-")
 	if err != nil {
@@ -48,6 +48,11 @@ func (s *Store) Restore(ctx context.Context, data []byte) (err error) {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return err
 	}
+	old, err := Open(ctx, path) // opening applies the migrations a backup of an older version lacks
+	if err != nil {
+		return errors.Join(ErrBadBackup, err)
+	}
+	_ = old.Close() // only the migrations were written, so closing cannot lose anything
 	if _, err := s.db.ExecContext(ctx, "ATTACH DATABASE ? AS backup", path); err != nil {
 		return errors.Join(ErrBadBackup, err)
 	}

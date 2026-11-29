@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 
 // The screens are addressed by the part after "#", for example "#tinh-ot-chi-tiet?kq=nomatch".
 
-export const VIEWS = ["duyet-ot", "cham-cong", "tinh-ot", "tinh-ot-chi-tiet", "nhan-su", "phong-ban", "ngay-le", "quy-tac-ot", "du-lieu", "nhat-ky"] as const;
+export const VIEWS = ["duyet-ot", "cham-cong", "tinh-ot", "tinh-ot-chi-tiet", "tinh-ot-phong", "tinh-ot-nhieu-thang", "nhan-su", "phong-ban", "ngay-le", "quy-tac-ot", "du-lieu", "nhat-ky"] as const;
 export type ViewId = (typeof VIEWS)[number];
-export const MONTH_VIEWS: readonly ViewId[] = ["tinh-ot", "tinh-ot-chi-tiet"];
+export const MONTH_VIEWS: readonly ViewId[] = ["tinh-ot", "tinh-ot-chi-tiet", "tinh-ot-phong"];
 
 export interface Location {
   view: ViewId;

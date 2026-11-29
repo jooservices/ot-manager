@@ -156,6 +156,24 @@ func (q *Queries) DeleteFile(ctx context.Context, kind string) error {
 	return err
 }
 
+const deleteHashesOfBatch = `-- name: DeleteHashesOfBatch :exec
+DELETE FROM import_hashes WHERE batch_id = ?
+`
+
+func (q *Queries) DeleteHashesOfBatch(ctx context.Context, batchID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteHashesOfBatch, batchID)
+	return err
+}
+
+const deleteHashesOfKind = `-- name: DeleteHashesOfKind :exec
+DELETE FROM import_hashes WHERE kind = ?
+`
+
+func (q *Queries) DeleteHashesOfKind(ctx context.Context, kind string) error {
+	_, err := q.db.ExecContext(ctx, deleteHashesOfKind, kind)
+	return err
+}
+
 const deleteHoliday = `-- name: DeleteHoliday :execrows
 DELETE FROM holidays WHERE day = ?
 `
@@ -219,6 +237,15 @@ func (q *Queries) ForgetAttendanceFileIfEmpty(ctx context.Context) error {
 	return err
 }
 
+const forgetAttendanceHashesIfEmpty = `-- name: ForgetAttendanceHashesIfEmpty :exec
+DELETE FROM import_hashes WHERE kind = 'bcc' AND NOT EXISTS (SELECT 1 FROM attendance_rows)
+`
+
+func (q *Queries) ForgetAttendanceHashesIfEmpty(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetAttendanceHashesIfEmpty)
+	return err
+}
+
 const forgetOtBatchesIfEmpty = `-- name: ForgetOtBatchesIfEmpty :exec
 DELETE FROM import_batches WHERE kind = 'ot' AND NOT EXISTS (SELECT 1 FROM ot_rows)
 `
@@ -234,6 +261,15 @@ DELETE FROM files WHERE kind = 'ot' AND NOT EXISTS (SELECT 1 FROM ot_rows)
 
 func (q *Queries) ForgetOtFileIfEmpty(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, forgetOtFileIfEmpty)
+	return err
+}
+
+const forgetOtHashesIfEmpty = `-- name: ForgetOtHashesIfEmpty :exec
+DELETE FROM import_hashes WHERE kind = 'ot' AND NOT EXISTS (SELECT 1 FROM ot_rows)
+`
+
+func (q *Queries) ForgetOtHashesIfEmpty(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetOtHashesIfEmpty)
 	return err
 }
 
@@ -299,6 +335,27 @@ func (q *Queries) GetFile(ctx context.Context, kind string) (File, error) {
 	row := q.db.QueryRowContext(ctx, getFile, kind)
 	var i File
 	err := row.Scan(&i.Kind, &i.Name, &i.ImportedAt)
+	return i, err
+}
+
+const getHash = `-- name: GetHash :one
+SELECT name, at FROM import_hashes WHERE kind = ? AND hash = ?
+`
+
+type GetHashParams struct {
+	Kind string
+	Hash string
+}
+
+type GetHashRow struct {
+	Name string
+	At   string
+}
+
+func (q *Queries) GetHash(ctx context.Context, arg GetHashParams) (GetHashRow, error) {
+	row := q.db.QueryRowContext(ctx, getHash, arg.Kind, arg.Hash)
+	var i GetHashRow
+	err := row.Scan(&i.Name, &i.At)
 	return i, err
 }
 
@@ -412,6 +469,29 @@ func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) 
 	return id, err
 }
 
+const insertHash = `-- name: InsertHash :exec
+INSERT OR IGNORE INTO import_hashes (kind, hash, name, at, batch_id) VALUES (?, ?, ?, ?, ?)
+`
+
+type InsertHashParams struct {
+	Kind    string
+	Hash    string
+	Name    string
+	At      string
+	BatchID int64
+}
+
+func (q *Queries) InsertHash(ctx context.Context, arg InsertHashParams) error {
+	_, err := q.db.ExecContext(ctx, insertHash,
+		arg.Kind,
+		arg.Hash,
+		arg.Name,
+		arg.At,
+		arg.BatchID,
+	)
+	return err
+}
+
 const insertLog = `-- name: InsertLog :exec
 INSERT INTO activity_log (at, action, entity, subject, summary, detail) VALUES (?, ?, ?, ?, ?, ?)
 `
@@ -481,6 +561,33 @@ func (q *Queries) ListAttendanceBatches(ctx context.Context) ([]ListAttendanceBa
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAttendanceMonths = `-- name: ListAttendanceMonths :many
+SELECT DISTINCT month FROM attendance_rows ORDER BY month
+`
+
+func (q *Queries) ListAttendanceMonths(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listAttendanceMonths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var month int64
+		if err := rows.Scan(&month); err != nil {
+			return nil, err
+		}
+		items = append(items, month)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -744,6 +851,33 @@ func (q *Queries) ListOtBatches(ctx context.Context) ([]ListOtBatchesRow, error)
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOtMonths = `-- name: ListOtMonths :many
+SELECT DISTINCT month FROM ot_rows ORDER BY month
+`
+
+func (q *Queries) ListOtMonths(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listOtMonths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var month int64
+		if err := rows.Scan(&month); err != nil {
+			return nil, err
+		}
+		items = append(items, month)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

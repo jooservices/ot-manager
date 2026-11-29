@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jooservices/ot-manager/internal/backup"
 	"github.com/jooservices/ot-manager/internal/calculation"
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/importer"
@@ -98,6 +99,13 @@ func (f faulty) Batches(c context.Context, k store.Kind) ([]store.Batch, error) 
 	return f.Store.Batches(c, k)
 }
 
+func (f faulty) MonthsOf(c context.Context, k store.Kind) ([]int, error) {
+	if err := f.err("monthsof"); err != nil {
+		return nil, err
+	}
+	return f.Store.MonthsOf(c, k)
+}
+
 func (f faulty) Rows(c context.Context, k store.Kind, m int) ([]store.Row, error) {
 	if err := f.err("rows"); err != nil {
 		return nil, err
@@ -113,6 +121,10 @@ type env struct {
 	h       http.Handler
 	stopped atomic.Bool
 	logs    []string
+	// what the automatic backups report
+	backupDir string
+	backups   []backup.Info
+	backupErr error
 }
 
 func newEnv(t *testing.T) *env {
@@ -126,6 +138,7 @@ func newEnv(t *testing.T) *env {
 		Maintenance: maintenance.New(e.f, directory.NewHolidays(e.f), func(c context.Context, part string) error {
 			return sample.Seed(c, e.f, importer.New(e.f), part)
 		}),
+		Backups:  func() (string, []backup.Info, error) { return e.backupDir, e.backups, e.backupErr },
 		Shutdown: func() { e.stopped.Store(true) },
 		Web:      fstest.MapFS{"index.html": {Data: []byte("<html>ok</html>")}},
 		Version:  "test",

@@ -222,3 +222,28 @@ func TestTheSampleDataCanBeLoadedThroughTheApplication(t *testing.T) {
 	_ = testkit.Must(http.DefaultClient.Do(req)).At(t).Body.Close()
 	testkit.NoError(t, r.wait(t))
 }
+
+func TestStoppingTheApplicationKeepsABackupAndTheNextRunListsIt(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	r := start(t, ctx, func(o *Options) { o.DataDir = dir })
+	contains(t, get(t, r.base+"/api/backups"), `"files":[]`)
+	cancel()
+	testkit.NoError(t, r.wait(t))
+	kept := testkit.Must(os.ReadDir(filepath.Join(dir, "backups"))).At(t)
+	testkit.Eq(t, "one backup", len(kept), 1)
+	again := start(t, context.Background(), func(o *Options) { o.DataDir = dir })
+	contains(t, get(t, again.base+"/api/backups"), kept[0].Name())
+	req := testkit.Must(http.NewRequest("POST", again.base+"/api/shutdown", nil)).At(t)
+	_ = testkit.Must(http.DefaultClient.Do(req)).At(t).Body.Close()
+	testkit.NoError(t, again.wait(t))
+}
+
+func TestABackupThatCannotBeKeptIsReportedWhenTheApplicationStops(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	r := start(t, ctx, func(o *Options) { o.DataDir = dir })
+	testkit.NoError(t, os.WriteFile(filepath.Join(dir, "backups"), []byte("a file where the folder should be"), 0o600))
+	cancel()
+	testkit.Fails(t, "backup", r.wait(t))
+}

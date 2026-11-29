@@ -3,6 +3,7 @@ import { Confirm } from "../components/Dialog";
 import { Head } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
+import { timestampText } from "../lib/format";
 import { useApp } from "../state/AppState";
 import type { DataState, SeedPart } from "../types";
 
@@ -21,6 +22,9 @@ export function Data() {
   const [quit, setQuit] = useState<"ask" | "done" | null>(null);
   const restore = useRef<HTMLInputElement>(null);
   const { boot } = app;
+
+  const [auto, setAuto] = useState<{ dir: string; files: { name: string; size: number; at: string }[] } | null>(null);
+  useEffect(() => { void api.backups().then(setAuto).catch(() => undefined); }, [boot]);
 
   const refresh = useCallback(() => { void api.state().then(setState).catch(() => undefined); }, []);
   useEffect(refresh, [refresh, boot]);
@@ -52,8 +56,8 @@ export function Data() {
   return (
     <>
       <Head title="Dữ liệu" sub="Nạp dữ liệu mẫu để dùng thử ngay, đặt lại về ban đầu, sao lưu và khôi phục." />
-      <section className="card">
-        <h3 className="ctitle">Dữ liệu mẫu</h3>
+      <details className="card advanced">
+        <summary className="ctitle">Nâng cao: dữ liệu mẫu</summary>
         {SEEDS.map((s) => (
           <div className="setrow" key={s.part}>
             <div className="setinfo"><b>{s.title}</b><span>{s.text}</span></div>
@@ -61,7 +65,7 @@ export function Data() {
           </div>
         ))}
         <p className="cnote">Toàn bộ dữ liệu mẫu là dữ liệu giả, dùng để thử các màn hình.</p>
-      </section>
+      </details>
       <section className="card">
         <h3 className="ctitle">Đặt lại</h3>
         <div className="setrow">
@@ -80,6 +84,20 @@ export function Data() {
           <button className="btn" type="button" onClick={() => restore.current?.click()}><Icon name="upload" />Khôi phục từ file sao lưu</button>
           <input ref={restore} type="file" accept=".db" hidden aria-label="Chọn file sao lưu" onChange={(e) => { void onRestore(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
+      </section>
+      <section className="card">
+        <h3 className="ctitle">Sao lưu tự động</h3>
+        <div className="setrow">
+          <div className="setinfo">
+            <b>Mỗi lần thoát ứng dụng</b>
+            <span>Một bản sao lưu được lưu tự động, giữ 10 bản gần nhất{auto ? <> trong thư mục <code>{auto.dir}</code></> : ""}. Muốn quay lại một bản, chọn "Khôi phục từ file sao lưu" rồi chọn file đó.</span>
+          </div>
+        </div>
+        {auto && auto.files.length > 0 && (
+          <ul className="backups">
+            {auto.files.map((f) => <li key={f.name}>{timestampText(f.at, false)} · <code>{f.name}</code> · {Math.max(1, Math.round(f.size / 1024))} KB</li>)}
+          </ul>
+        )}
       </section>
       <section className="card">
         <h3 className="ctitle">Ứng dụng</h3>

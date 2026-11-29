@@ -20,6 +20,7 @@ type fileState struct {
 	Loaded bool   `json:"loaded"`
 	Name   string `json:"name"`
 	Rows   int    `json:"rows"`
+	Months []int  `json:"months"` // the months the rows are of, so that the two files can be compared
 }
 
 // bootstrap is everything the screens need at start and after every change.
@@ -83,7 +84,11 @@ func (a *api) fileState(r *http.Request, kind store.Kind) (fileState, error) {
 		return fileState{}, err
 	}
 	rows, err := a.Data.RowCount(r.Context(), kind)
-	return fileState{Loaded: true, Name: f.Name, Rows: rows}, err
+	if err != nil {
+		return fileState{}, err
+	}
+	months, err := a.Data.MonthsOf(r.Context(), kind)
+	return fileState{Loaded: true, Name: f.Name, Rows: rows, Months: months}, err
 }
 
 func (a *api) suggestKey(r *http.Request) (any, error) {
@@ -194,10 +199,13 @@ type importResult struct {
 	Added     int      `json:"added"`
 	Existing  int      `json:"existing"`
 	Conflicts int      `json:"conflicts"`
+	SameAs    string   `json:"sameAs"`
+	SameAt    string   `json:"sameAt"`
 }
 
 type importInput struct {
 	Name string  `json:"name"`
+	Hash string  `json:"hash"` // SHA-256 of the file, in hex
 	Rows [][]any `json:"rows"`
 }
 
@@ -217,14 +225,14 @@ func (a *api) importFile(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	report, err := a.Importer.Import(r.Context(), kind, in.Name, in.Rows)
+	report, err := a.Importer.Import(r.Context(), kind, in.Name, in.Hash, in.Rows)
 	if err != nil {
 		return nil, err
 	}
 	return importResult{
 		Stored: len(report.Errors) == 0, Errors: nonNil(report.Errors), Warnings: nonNil(report.Warnings),
 		Count: len(report.Rows), Groups: nonNil(report.Groups), Created: nonNil(report.Created),
-		Added: report.Added, Existing: report.Existing, Conflicts: report.Conflicts,
+		Added: report.Added, Existing: report.Existing, Conflicts: report.Conflicts, SameAs: report.SameAs, SameAt: report.SameAt,
 	}, nil
 }
 
@@ -314,6 +322,71 @@ func (a *api) editRow(r *http.Request) (any, error) {
 		return nil, err
 	}
 	return nil, a.Importer.EditRow(r.Context(), kind, id, in.Cells)
+}
+
+// deleteBatch removes the rows one import added.
+func (a *api) deleteBatch(r *http.Request) (any, error) {
+	kind, err := kindOf(r)
+	if err != nil {
+		return nil, err
+	}
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	n, err := a.Importer.DeleteBatch(r.Context(), kind, id)
+	return map[string]int{"deleted": n}, err
+}
+
+// backups lists the automatic backups.
+func (a *api) backups(*http.Request) (any, error) {
+	dir, files, err := a.Backups()
+	return map[string]any{"dir": dir, "files": files}, err
+}
+
+// undelete puts back the rows the latest removal took out.
+func (a *api) undelete(r *http.Request) (any, error) {
+	kind, err := kindOf(r)
+	if err != nil {
+		return nil, err
+	}
+	n, err := a.Importer.Undelete(r.Context(), kind)
+	return map[string]int{"restored": n}, err
+}
+
+// bulkPerson is one person to add.
+type bulkPerson struct {
+	Name   string `json:"name"`
+	DeptID int64  `json:"deptId"`
+}
+
+// skippedPerson is a person who was not added, and why.
+type skippedPerson struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+// createPeople adds many people at once, each without a salary; the ones that cannot be added are named with the reason.
+func (a *api) createPeople(r *http.Request) (any, error) {
+	in, err := body[struct {
+		Items []bulkPerson `json:"items"`
+	}](r)
+	if err != nil {
+		return nil, err
+	}
+	created, skipped := 0, []skippedPerson{}
+	for _, p := range in.Items {
+		_, err := a.Employees.Create(r.Context(), directory.EmployeeInput{Name: p.Name, DeptID: p.DeptID})
+		switch {
+		case err == nil:
+			created++
+		case directory.IsValidation(err):
+			skipped = append(skipped, skippedPerson{Name: p.Name, Reason: err.Error()})
+		default:
+			return nil, err
+		}
+	}
+	return map[string]any{"created": created, "skipped": skipped}, nil
 }
 
 type deleteInput struct {

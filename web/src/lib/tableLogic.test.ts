@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type DateFilter, type SelectFilter, filterActive, filterRows, forgetTables, isDateFilter, nextSort, pageCount, pageRows, searchRows, showFiltered, sortRows, tableState, uniq,
 } from "./tableLogic";
@@ -97,5 +97,24 @@ describe("table state", () => {
     tableState("a").q = "x";
     showFiltered("a", { Phòng: "Kho" });
     expect(tableState("a")).toMatchObject({ q: "", f: { Phòng: "Kho" }, page: 0 });
+  });
+});
+
+describe("the remembered page size", () => {
+  it("opens a table with the size chosen last time, and falls back when the browser keeps nothing", async () => {
+    const { rememberSize, tableState, forgetTables } = await import("./tableLogic");
+    forgetTables();
+    localStorage.clear();
+    expect(tableState("remembered").size).toBe(10);
+    rememberSize("remembered", 50);
+    forgetTables();
+    expect(tableState("remembered").size).toBe(50);
+    forgetTables();
+    const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+    expect(tableState("blocked").size).toBe(10);
+    expect(() => rememberSize("blocked", 25)).not.toThrow();
+    get.mockRestore();
+    set.mockRestore();
   });
 });

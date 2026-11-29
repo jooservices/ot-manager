@@ -25,13 +25,16 @@ func (s Store) ReplaceFile(ctx context.Context, k store.Kind, name string, rows 
 }
 
 // AddRows adds the rows of an imported file and logs the import.
-func (s Store) AddRows(ctx context.Context, k store.Kind, name string, rows []store.Row, conflicts map[int64]string) error {
-	if err := s.Store.AddRows(ctx, k, name, rows, conflicts); err != nil {
+func (s Store) AddRows(ctx context.Context, k store.Kind, name, hash string, rows []store.Row, conflicts map[int64]string) error {
+	if err := s.Store.AddRows(ctx, k, name, hash, rows, conflicts); err != nil {
 		return err
 	}
 	summary := fmt.Sprintf("Nhập file %s “%s”: %d dòng mới", kindName(k), name, len(rows))
 	if len(conflicts) > 0 {
 		summary += fmt.Sprintf(", %d dòng khác dữ liệu đã có (giữ nguyên, đã đánh dấu)", len(conflicts))
+	}
+	if len(rows) == 0 && len(conflicts) == 0 {
+		summary = fmt.Sprintf("Nhập file %s “%s”: mọi dòng đã có, không thêm dòng nào", kindName(k), name)
 	}
 	return s.Note(ctx, Import, string(k), name, summary+".", nil, nil)
 }

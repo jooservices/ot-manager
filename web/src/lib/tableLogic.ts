@@ -13,6 +13,8 @@ export interface Col<R> {
   /** The value rows are sorted by; a column without one cannot be sorted. */
   sort?: (row: R) => string | number;
   cell: (row: R, n: number) => ReactNode;
+  /** The cell as plain text for the CSV export; a column without it is left out of the export. */
+  text?: (row: R, n: number) => string;
   total?: (rows: R[]) => ReactNode;
 }
 
@@ -103,10 +105,30 @@ export interface TableState {
 
 const states = new Map<string, TableState>();
 
+const sizeKey = (id: string): string => `ot-manager:size:${id}`;
+
+/** The page size the person chose last time for a table, or 10; a browser that keeps nothing gives 10. */
+function rememberedSize(id: string): number {
+  try {
+    return Number(localStorage.getItem(sizeKey(id))) || 10;
+  } catch {
+    return 10;
+  }
+}
+
+/** Keeps the page size a person chose, so that the table opens with it next time. */
+export function rememberSize(id: string, size: number): void {
+  try {
+    localStorage.setItem(sizeKey(id), String(size));
+  } catch {
+    // the choice then lasts only until the page is closed
+  }
+}
+
 export function tableState(id: string): TableState {
   let s = states.get(id);
   if (!s) {
-    s = { sort: -1, dir: 1, q: "", f: {}, page: 0, size: 10, cols: null };
+    s = { sort: -1, dir: 1, q: "", f: {}, page: 0, size: rememberedSize(id), cols: null };
     states.set(id, s);
   }
   return s;

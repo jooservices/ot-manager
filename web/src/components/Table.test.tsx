@@ -177,6 +177,26 @@ describe("Table", () => {
   });
 });
 
+describe("exporting a table", () => {
+  it("saves the filtered rows and the shown columns that know their text as a CSV file", async () => {
+    const create = vi.fn(() => "blob:t");
+    vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const exportable: Col<P>[] = cols.map((c, i) => (i === 1 ? { ...c, text: (p: P) => p.name } : c));
+    show({ exportName: "nguoi", cols: exportable });
+    await userEvent.click(screen.getByRole("button", { name: "Xuất CSV" }));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("has no export button unless asked", () => {
+    show();
+    expect(screen.queryByRole("button", { name: "Xuất CSV" })).toBeNull();
+  });
+});
+
 describe("Head and IconButton", () => {
   it("shows the title and its description", () => {
     render(<Head title="Nhân sự" sub="Mô tả" />);

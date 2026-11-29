@@ -16,7 +16,7 @@ export const boot = (patch: Partial<Bootstrap> = {}): Bootstrap => ({
   ],
   holidays: [{ day: "2026-09-02", name: "Quốc khánh", src: "Điều 112 BLLĐ 2019" }, { day: "2026-09-01", name: "Quốc khánh (liền kề)", src: "Điều 112 BLLĐ 2019" }],
   rules: structuredClone(DEFAULT_RULES),
-  files: { ot: { loaded: true, name: "1 DS KY OT.xls", rows: 2 }, bcc: { loaded: true, name: "2 BCC.xls", rows: 2 } },
+  files: { ot: { loaded: true, name: "1 DS KY OT.xls", rows: 2, months: [202607, 202608] }, bcc: { loaded: true, name: "2 BCC.xls", rows: 2, months: [202607, 202608] } },
   months: [202607, 202608],
   columns: { ot: OT_COLUMNS, bcc: BCC_COLUMNS },
   version: "test",

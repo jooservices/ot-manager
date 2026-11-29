@@ -430,10 +430,20 @@ func TestEnsureNamedReportsFailures(t *testing.T) {
 	if _, err := NewDepartments(&failNth{Store: open(t), failAt: 2}).EnsureNamed(ctx, []string{"Kế toán"}); err == nil {
 		t.Error("a key that cannot be suggested must be reported")
 	}
-	created, err := NewDepartments(open(t)).EnsureNamed(ctx, []string{"Kế toán", "An"})
-	if err == nil || len(created) != 1 {
-		t.Errorf("a name that cannot get a key must stop the run after the ones already added: %v %v", created, err)
+	created, err := NewDepartments(open(t)).EnsureNamed(ctx, []string{"An", "123", "BT"})
+	if err != nil || len(created) != 3 {
+		t.Errorf("names too short for a key still get one: %v %v", created, err)
 	}
+	if _, err := NewDepartments(noCreate{open(t)}).EnsureNamed(ctx, []string{"Kế toán"}); err == nil {
+		t.Error("a store that cannot create must be reported")
+	}
+}
+
+// noCreate reads departments but cannot add one.
+type noCreate struct{ *store.Store }
+
+func (noCreate) CreateDepartment(context.Context, store.Department) (int64, error) {
+	return 0, errors.New("no write")
 }
 
 func TestEmployeeLimitsAndDuplicateNames(t *testing.T) {

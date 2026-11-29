@@ -42,6 +42,8 @@ export interface FileState {
   loaded: boolean;
   name: string;
   rows: number;
+  /** The months the rows are of. */
+  months: number[];
 }
 export type FileKind = "ot" | "bcc";
 export interface Bootstrap {
@@ -68,6 +70,9 @@ export interface ImportResult {
   added: number;
   existing: number;
   conflicts: number;
+  /** The earlier import this file is identical to, when it is one: nothing was read. */
+  sameAs: string;
+  sameAt: string;
 }
 
 /** A stored row for which a later import offered other content, and where it is among the rows shown. */

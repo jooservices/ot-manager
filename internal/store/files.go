@@ -67,6 +67,9 @@ func (s *Store) ReplaceFile(ctx context.Context, k Kind, name string, rows []Row
 		if err := q.DeleteBatches(ctx, string(k)); err != nil {
 			return err
 		}
+		if err := q.DeleteHashesOfKind(ctx, string(k)); err != nil {
+			return err
+		}
 		batch, err := newBatch(ctx, q, k, name, len(rows))
 		if err != nil {
 			return err
@@ -82,7 +85,7 @@ func (s *Store) ReplaceFile(ctx context.Context, k Kind, name string, rows []Row
 
 // AddRows adds the rows of a file to the ones already stored and remembers the file name. The conflicts (stored
 // row id to the cells the file offered instead) replace those of earlier imports: a person decides one import at a time.
-func (s *Store) AddRows(ctx context.Context, k Kind, name string, rows []Row, conflicts map[int64]string) error {
+func (s *Store) AddRows(ctx context.Context, k Kind, name, hash string, rows []Row, conflicts map[int64]string) error {
 	if k != KindOvertime && k != KindAttendance {
 		return ErrUnknownKind
 	}
@@ -94,10 +97,11 @@ func (s *Store) AddRows(ctx context.Context, k Kind, name string, rows []Row, co
 		if err != nil {
 			return err
 		}
-		for _, r := range rows {
-			if err := insertRow(ctx, q, k, r, batch); err != nil {
-				return err
-			}
+		if err := insertRows(ctx, q, k, rows, batch); err != nil {
+			return err
+		}
+		if err := rememberHash(ctx, q, k, name, hash, batch); err != nil {
+			return err
 		}
 		for id, cells := range conflicts {
 			if _, err := setConflict(ctx, q, k, id, cells); err != nil {
@@ -106,6 +110,23 @@ func (s *Store) AddRows(ctx context.Context, k Kind, name string, rows []Row, co
 		}
 		return q.PutFile(ctx, sqlcgen.PutFileParams{Kind: string(k), Name: name, ImportedAt: time.Now().UTC().Format(time.RFC3339)})
 	})
+}
+
+func insertRows(ctx context.Context, q *sqlcgen.Queries, k Kind, rows []Row, batch int64) error {
+	for _, r := range rows {
+		if err := insertRow(ctx, q, k, r, batch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// rememberHash records the fingerprint of an imported file; a file without one is not recorded.
+func rememberHash(ctx context.Context, q *sqlcgen.Queries, k Kind, name, hash string, batch int64) error {
+	if hash == "" {
+		return nil
+	}
+	return q.InsertHash(ctx, sqlcgen.InsertHashParams{Kind: string(k), Hash: hash, Name: name, At: time.Now().UTC().Format(time.RFC3339), BatchID: batch})
 }
 
 // Row returns one stored row.
@@ -174,6 +195,9 @@ func forget(ctx context.Context, q *sqlcgen.Queries, k Kind) error {
 	if err := q.DeleteBatches(ctx, string(k)); err != nil {
 		return err
 	}
+	if err := q.DeleteHashesOfKind(ctx, string(k)); err != nil {
+		return err
+	}
 	return q.DeleteFile(ctx, string(k))
 }
 
@@ -221,6 +245,9 @@ func (s *Store) DeleteBatch(ctx context.Context, k Kind, id int64) (int, error) 
 		if err != nil {
 			return n, err
 		}
+		if err := q.DeleteHashesOfBatch(ctx, id); err != nil {
+			return n, err
+		}
 		return n, q.DeleteBatchRecord(ctx, id)
 	})
 }
@@ -260,9 +287,15 @@ func forgetIfEmpty(ctx context.Context, q *sqlcgen.Queries, k Kind) error {
 		if err := q.ForgetOtBatchesIfEmpty(ctx); err != nil {
 			return err
 		}
+		if err := q.ForgetOtHashesIfEmpty(ctx); err != nil {
+			return err
+		}
 		return q.ForgetOtFileIfEmpty(ctx)
 	}
 	if err := q.ForgetAttendanceBatchesIfEmpty(ctx); err != nil {
+		return err
+	}
+	if err := q.ForgetAttendanceHashesIfEmpty(ctx); err != nil {
 		return err
 	}
 	return q.ForgetAttendanceFileIfEmpty(ctx)
@@ -343,4 +376,35 @@ func (s *Store) RowCount(ctx context.Context, k Kind) (int, error) {
 		return int(n), err
 	}
 	return 0, ErrUnknownKind
+}
+
+// ImportedFile is a file that was imported before.
+type ImportedFile struct {
+	Name string
+	At   string // RFC 3339, UTC
+}
+
+// SeenFile says whether a file with this fingerprint was imported (and not removed since): ErrNotFound when not.
+func (s *Store) SeenFile(ctx context.Context, k Kind, hash string) (ImportedFile, error) {
+	f, err := s.q.GetHash(ctx, sqlcgen.GetHashParams{Kind: string(k), Hash: hash})
+	return ImportedFile{Name: f.Name, At: f.At}, translate(err)
+}
+
+// MonthsOf lists the months (YYYYMM) that have rows in the file of one kind, oldest first.
+func (s *Store) MonthsOf(ctx context.Context, k Kind) ([]int, error) {
+	var months []int64
+	var err error
+	switch k {
+	case KindOvertime:
+		months, err = s.q.ListOtMonths(ctx)
+	case KindAttendance:
+		months, err = s.q.ListAttendanceMonths(ctx)
+	default:
+		return nil, ErrUnknownKind
+	}
+	out := make([]int, len(months))
+	for i, m := range months {
+		out[i] = int(m)
+	}
+	return out, err
 }

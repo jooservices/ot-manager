@@ -31,7 +31,7 @@ afterEach(() => vi.unstubAllGlobals());
 const rowsRoutes = (kind: "ot" | "bcc") => ({
   [`GET /api/data/${kind}`]: { body: { ids: [1, 2, 3], batchIds: [0, 0, 0], batches: [], conflicts: [], rows: kind === "ot" ? [withNull(otRow(1, "Đặng Thu Hoa")), otRow(2, "Người Lạ", "Chờ duyệt"), otRow(3, "Người Khác", "Từ chối")] : [bccRow("BTR001", "ĐẶNG THU HOA")] } },
 });
-const empty = () => ({ "GET /api/bootstrap": { body: boot({ files: { ot: { loaded: false, name: "", rows: 0 }, bcc: { loaded: false, name: "", rows: 0 } }, months: [] }) } });
+const empty = () => ({ "GET /api/bootstrap": { body: boot({ files: { ot: { loaded: false, name: "", rows: 0, months: [] }, bcc: { loaded: false, name: "", rows: 0, months: [] } }, months: [] }) } });
 const chooser = () => screen.getByLabelText("Chọn file Excel");
 const pick = (name: string) => userEvent.upload(chooser(), new File([new Uint8Array(10)], name));
 const dialog = () => within(screen.getByRole("dialog"));
@@ -227,6 +227,177 @@ describe("FileScreen with a file loaded", () => {
     expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
   });
 
+  it("says when the file is the same as one imported before and sends the fingerprint", async () => {
+    const api = stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: { stored: false, errors: [], warnings: [], count: 0, groups: [], created: [], added: 0, existing: 0, conflicts: 0, sameAs: "thang-11.xls", sameAt: "2026-11-30T02:05:00Z" } } });
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Nhập thêm file" }));
+    await pick("copy.xlsx");
+    expect(await screen.findByText("File này đã được nhập")).toBeVisible();
+    expect(screen.getByText(/giống hệt file/)).toBeVisible();
+    const sent = api.bodies.find((b) => b && (b as { hash?: string }).hash !== undefined) as { hash: string };
+    expect(sent.hash).toMatch(/^[0-9a-f]{64}$/);
+    await userEvent.click(dialog().getByRole("button", { name: "Đóng" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("undoes a removal from the message that follows it", async () => {
+    const api = stubApi({ ...rowsRoutes("ot"), "DELETE /api/data/ot/rows": { body: { deleted: 1 } }, "POST /api/data/ot/undelete": { body: { restored: 1 } } });
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getAllByRole("button", { name: "Xóa" })[0] as HTMLElement);
+    await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
+    expect(await screen.findByText("Đã xóa dòng.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Hoàn tác" }));
+    await waitFor(() => expect(api.calls).toContain("POST /api/data/ot/undelete"));
+    expect(await screen.findByText("Đã hoàn tác.")).toBeVisible();
+  });
+
+  it("adds every person the rows name who is not in Nhân sự yet, in the department of the row", async () => {
+    const api = stubApi({ ...rowsRoutes("ot"), "POST /api/employees/bulk": { body: { created: 1, skipped: [{ name: "Người Khác", reason: "Đã có nhân sự tên này." }] } } });
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Thêm tất cả nhân sự chưa có (2)" }));
+    await waitFor(() => expect(api.bodies).toContainEqual({ items: [{ name: "Người Lạ", deptId: 1 }, { name: "Người Khác", deptId: 1 }] }));
+    expect(await screen.findByText("Đã thêm 1 nhân sự; bỏ qua 1 người (Đã có nhân sự tên này.).")).toBeVisible();
+  });
+
+  it("says plainly when every person was added", async () => {
+    stubApi({ ...rowsRoutes("ot"), "POST /api/employees/bulk": { body: { created: 2, skipped: [] } } });
+    renderScreen(<FileScreen kind="ot" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Thêm tất cả nhân sự chưa có (2)" }));
+    expect(await screen.findByText("Đã thêm 2 nhân sự.")).toBeVisible();
+  });
+
+  it("offers the same actions in the result of an import and shows the rows that differ", async () => {
+    const batches = [{ id: 7, name: "moi.xls", at: "2026-11-30T02:05:00Z", rows: 2 }];
+    const offered = otRow(1, "Đặng Thu Hoa");
+    stubApi({
+      ...rowsRoutes("ot"),
+      "GET /api/data/ot": { body: { ids: [1, 2], batchIds: [7, 7], batches, conflicts: [{ index: 0, id: 1, offered }], rows: [otRow(1, "Đặng Thu Hoa"), otRow(2, "Người Lạ")] } },
+      "POST /api/files/ot": { body: { stored: true, errors: [], warnings: [], count: 2, groups: [], created: [], added: 1, existing: 0, conflicts: 1, sameAs: "", sameAt: "" } },
+    });
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Nhập thêm file" }));
+    await pick("moi.xlsx");
+    const done = within(await screen.findByRole("dialog", { name: "Đã nhập file" }));
+    expect(done.getByRole("button", { name: "Thêm tất cả nhân sự chưa có (1)" })).toBeVisible();
+    await userEvent.click(done.getByRole("button", { name: "Xem các dòng khác biệt" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText(/1–1 \/ 1 dòng/)).toBeVisible();
+  });
+
+  it("adds the missing people from the result of an import, and offers only what applies", async () => {
+    const result = (conflicts: number) => ({ stored: true, errors: [], warnings: [], count: 1, groups: [], created: [], added: 1, existing: 0, conflicts, sameAs: "", sameAt: "" });
+    const api = stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: result(0) }, "POST /api/employees/bulk": { body: { created: 2, skipped: [] } } });
+    const first = renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Nhập thêm file" }));
+    await pick("moi.xlsx");
+    const done = within(await screen.findByRole("dialog", { name: "Đã nhập file" }));
+    expect(done.queryByRole("button", { name: "Xem các dòng khác biệt" })).toBeNull();
+    await userEvent.click(done.getByRole("button", { name: "Thêm tất cả nhân sự chưa có (2)" }));
+    await waitFor(() => expect(api.calls).toContain("POST /api/employees/bulk"));
+    first.unmount();
+    stubApi({ "GET /api/data/ot": { body: { ids: [1], batchIds: [0], batches: [], conflicts: [{ index: 0, id: 1, offered: otRow(1, "Đặng Thu Hoa") }], rows: [otRow(1, "Đặng Thu Hoa")] } }, "POST /api/files/ot": { body: result(1) } });
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Nhập thêm file" }));
+    await pick("khac.xlsx");
+    const other = within(await screen.findByRole("dialog", { name: "Đã nhập file" }));
+    expect(other.queryByRole("button", { name: /Thêm tất cả/ })).toBeNull();
+    expect(other.getByRole("button", { name: "Xem các dòng khác biệt" })).toBeVisible();
+  });
+
+  it("takes the department of an attendance row from its group, and skips empty and repeated names", async () => {
+    const api = stubApi({
+      "GET /api/data/bcc": { body: { ids: [1, 2, 3], batchIds: [0, 0, 0], batches: [], conflicts: [], rows: [bccRow("ZZZ1", "Người Lạ"), bccRow("ZZZ1", "NGƯỜI LẠ"), bccRow("ZZZ2", "")] } },
+      "POST /api/employees/bulk": { body: { created: 1, skipped: [] } },
+    });
+    renderScreen(<FileScreen kind="bcc" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Thêm tất cả nhân sự chưa có (1)" }));
+    await waitFor(() => expect(api.bodies).toContainEqual({ items: [{ name: "Người Lạ", deptId: 1 }] }));
+  });
+
+  it("names a person with no department when the row names none that exists", async () => {
+    const row = otRow(1, "Ai Đó");
+    row[3] = "KHO LẠ";
+    const api = stubApi({ "GET /api/data/ot": { body: { ids: [1], batchIds: [0], batches: [], conflicts: [], rows: [row] } }, "POST /api/employees/bulk": { body: { created: 1, skipped: [] } } });
+    renderScreen(<FileScreen kind="ot" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Thêm tất cả nhân sự chưa có (1)" }));
+    await waitFor(() => expect(api.bodies).toContainEqual({ items: [{ name: "Ai Đó", deptId: 0 }] }));
+  });
+
+  it("says why a removal failed and offers nothing to undo", async () => {
+    stubApi({ ...rowsRoutes("ot"), "DELETE /api/data/ot/rows": { status: 500, body: { error: "Không xóa được." } } });
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getAllByRole("button", { name: "Xóa" })[0] as HTMLElement);
+    await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
+    expect(await screen.findByText("Không xóa được.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Hoàn tác" })).toBeNull();
+    await userEvent.click(screen.getByLabelText("Chọn dòng 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Xóa đã chọn (1)" }));
+    await userEvent.click(dialog().getByRole("button", { name: "Xóa" }));
+    expect(await screen.findByText("Không xóa được.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Hoàn tác" })).toBeNull();
+  });
+
+  it("lists every import and removes the rows of one of them", async () => {
+    const batches = [{ id: 5, name: "cu.xls", at: "2026-11-01T02:00:00Z", rows: 1 }, { id: 7, name: "moi.xls", at: "2026-11-30T02:05:00Z", rows: 2 }];
+    const api = stubApi({ ...rowsRoutes("ot"), "GET /api/data/ot": { body: { ids: [1, 2, 3], batchIds: [5, 7, 7], batches, conflicts: [], rows: [otRow(1, "Đặng Thu Hoa"), otRow(2, "Người Lạ"), otRow(3, "Người Khác")] } }, "DELETE /api/data/ot/batches/5": { body: { deleted: 1 } } });
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Lịch sử nhập" }));
+    const history = within(await screen.findByRole("dialog", { name: "Lịch sử nhập" }));
+    expect(history.getAllByRole("row")[1]).toHaveTextContent("moi.xls");
+    await userEvent.click(history.getByRole("button", { name: "Xóa lần nhập cu.xls" }));
+    await userEvent.click(within(screen.getAllByRole("dialog")[1] as HTMLElement).getByRole("button", { name: "Hủy" }));
+    expect(api.calls.some((c) => c.startsWith("DELETE /api/data/ot/batches"))).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Xóa lần nhập cu.xls" }));
+    await userEvent.click(within(screen.getAllByRole("dialog")[1] as HTMLElement).getByRole("button", { name: "Xóa" }));
+    await waitFor(() => expect(api.calls).toContain("DELETE /api/data/ot/batches/5"));
+    expect(await screen.findByText("Đã xóa 1 dòng của lần nhập “cu.xls”.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Hoàn tác" })).toBeVisible();
+  });
+
+  it("says when no import was recorded and when removing one fails", async () => {
+    const batches = [{ id: 5, name: "cu.xls", at: "2026-11-01T02:00:00Z", rows: 1 }];
+    const api = stubApi({ ...rowsRoutes("ot"), "GET /api/data/ot": { body: { ids: [1], batchIds: [5], batches, conflicts: [], rows: [otRow(1, "Đặng Thu Hoa")] } }, "DELETE /api/data/ot/batches/5": { status: 500, body: { error: "Không xóa được." } } });
+    const first = renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Lịch sử nhập" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Xóa lần nhập cu.xls" }));
+    await userEvent.click(within(screen.getAllByRole("dialog")[1] as HTMLElement).getByRole("button", { name: "Xóa" }));
+    expect(await screen.findByText("Không xóa được.")).toBeVisible();
+    expect(api.calls).toContain("DELETE /api/data/ot/batches/5");
+    first.unmount();
+    stubApi(rowsRoutes("ot"));
+    renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Lịch sử nhập" }));
+    expect(await screen.findByText("Chưa có lần nhập nào được ghi lại.")).toBeVisible();
+  });
+
+  it("exports the rows of either file as CSV", async () => {
+    const create = vi.fn(() => "blob:rows");
+    vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    stubApi(rowsRoutes("ot"));
+    const first = renderScreen(<FileScreen kind="ot" />);
+    await screen.findByText("BTR001");
+    await userEvent.click(screen.getByRole("button", { name: "Xuất CSV" }));
+    first.unmount();
+    stubApi(rowsRoutes("bcc"));
+    renderScreen(<FileScreen kind="bcc" />);
+    await screen.findByRole("cell", { name: "ĐẶNG THU HOA" });
+    await userEvent.click(screen.getByRole("button", { name: "Xuất CSV" }));
+    expect(create).toHaveBeenCalledTimes(2);
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it("deletes the selected rows after confirming", async () => {
     const api = stubApi({ ...rowsRoutes("ot"), "DELETE /api/data/ot/rows": { body: { deleted: 2 } } });
     renderScreen(<FileScreen kind="ot" />);
@@ -262,6 +433,8 @@ describe("FileScreen with a file loaded", () => {
     expect(form.getByLabelText("Họ và Tên")).toHaveValue("Đặng Thu Hoa");
     expect(form.getByLabelText("Ngày đăng ký")).toHaveValue("01/08/2026");
     expect(form.queryByLabelText("#")).toBeNull();
+    await userEvent.clear(form.getByLabelText("Ngày đăng ký"));
+    await userEvent.type(form.getByLabelText("Ngày đăng ký"), "05082026");
     await userEvent.clear(form.getByLabelText("Kết thúc"));
     await userEvent.type(form.getByLabelText("Kết thúc"), "21:30");
     await userEvent.clear(form.getByLabelText("Số phút đăng ký"));
@@ -271,12 +444,30 @@ describe("FileScreen with a file loaded", () => {
     await userEvent.click(form.getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(api.calls).toContain("PUT /api/data/ot/1"));
     const sent = (api.bodies.find((b) => b && (b as { cells?: unknown[] }).cells) as { cells: unknown[] }).cells;
+    expect(sent[4]).toBe(46239);
     expect(sent[6]).toBeCloseTo(21.5 / 24);
     expect(sent[7]).toBe(210.5);
     expect(sent[11]).toBeCloseTo(46235 + 9 / 24);
     expect(sent[0]).toBe(1);
     expect(sent[8]).toBe("");
     expect(await screen.findByText("Đã lưu dòng.")).toBeVisible();
+  });
+
+  it("offers the known choices for status and unit and the people already in the list", async () => {
+    const api = stubApi({ ...rowsRoutes("ot"), "GET /api/data/ot": { body: { ids: [1, 2], batchIds: [0, 0], batches: [], conflicts: [], rows: [otRow(1, "Đặng Thu Hoa", "Lạ"), otRow(2, "Ai Đó")] } }, "PUT /api/data/ot/1": {} });
+    renderScreen(<FileScreen kind="ot" />);
+    await userEvent.click((await screen.findAllByRole("button", { name: "Sửa" }))[0] as HTMLElement);
+    const form = dialog();
+    const status = form.getByLabelText("Trạng thái");
+    expect([...(status as HTMLSelectElement).options].map((o) => o.value)).toEqual(["Lạ", "Đã duyệt", "Chờ duyệt", "Từ chối"]);
+    await userEvent.selectOptions(status, "Từ chối");
+    const unit = form.getByLabelText("Đơn Vị") as HTMLSelectElement;
+    expect([...unit.options].map((o) => o.value)).toContain("Phòng Bảo trì");
+    expect(document.querySelectorAll("datalist option").length).toBeGreaterThan(0);
+    await userEvent.click(form.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.calls).toContain("PUT /api/data/ot/1"));
+    const sent = (api.bodies.find((b) => b && (b as { cells?: unknown[] }).cells) as { cells: unknown[] }).cells;
+    expect(sent[2]).toBe("Từ chối");
   });
 
   it("keeps the dialog open with the reason when the server refuses an edit", async () => {
@@ -337,7 +528,7 @@ describe("FileScreen with a file loaded", () => {
   });
 
   it("replaces the file through the picker and shows the warnings", async () => {
-    stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: ["2 tên không có trong Nhân sự: A, B."], count: 3, groups: [], created: ["Kế toán", "Kho"], added: 2, existing: 1, conflicts: 1 } } });
+    stubApi({ ...rowsRoutes("ot"), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: ["2 tên không có trong Nhân sự: A, B."], count: 3, groups: [], created: ["Kế toán", "Kho"], added: 2, existing: 1, conflicts: 1, sameAs: "", sameAt: "" } } });
     renderScreen(<FileScreen kind="ot" />);
     await screen.findByText("BTR001");
     await userEvent.click(screen.getByRole("button", { name: "Nhập thêm file" }));
@@ -377,7 +568,7 @@ describe("FileScreen without a file", () => {
   });
 
   it("highlights the drop area while a file is dragged over it and takes a dropped file", async () => {
-    stubApi({ ...empty(), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: [], count: 1, groups: [], created: [], added: 1, existing: 0, conflicts: 0 } } });
+    stubApi({ ...empty(), "POST /api/files/ot": { body: { stored: true, errors: [], warnings: [], count: 1, groups: [], created: [], added: 1, existing: 0, conflicts: 0, sameAs: "", sameAt: "" } } });
     renderScreen(<FileScreen kind="ot" />);
     const area = (await screen.findByText("Kéo thả file Excel vào đây")).closest(".drop") as HTMLElement;
     fireEvent.dragEnter(area);

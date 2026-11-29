@@ -64,7 +64,7 @@ describe("Shell", () => {
   });
 
   it("cannot open the calculation while no file is loaded", async () => {
-    const none = { loaded: false, name: "", rows: 0 };
+    const none = { loaded: false, name: "", rows: 0, months: [] };
     stubApi({ "GET /api/bootstrap": { body: boot({ files: { ot: none, bcc: none } }) } });
     await open();
     const link = await screen.findByRole("link", { name: /Tính OT/ });
@@ -76,7 +76,7 @@ describe("Shell", () => {
   });
 
   it("opens the calculation as soon as one file is loaded", async () => {
-    const none = { loaded: false, name: "", rows: 0 };
+    const none = { loaded: false, name: "", rows: 0, months: [] };
     stubApi({ "GET /api/bootstrap": { body: boot({ files: { ot: none, bcc: boot().files.bcc } }) } });
     await open();
     await waitFor(() => expect(screen.getByRole("link", { name: /Tính OT/ })).not.toHaveAttribute("aria-disabled"));
@@ -88,6 +88,16 @@ describe("Shell", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: /Tính OT/ })).not.toHaveAttribute("aria-disabled"));
     await userEvent.click(screen.getByRole("link", { name: /Tính OT/ }));
     expect(window.location.hash).toBe("#tinh-ot");
+  });
+
+  it("switches between the dark and the light theme", async () => {
+    stubApi();
+    await open();
+    await userEvent.click(await screen.findByRole("button", { name: "Chuyển sang giao diện sáng" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(screen.getByRole("button", { name: "Chuyển sang giao diện tối" })).toHaveAttribute("title", "Giao diện tối");
+    await userEvent.click(screen.getByRole("button", { name: "Chuyển sang giao diện tối" }));
+    expect(screen.getByRole("button", { name: "Chuyển sang giao diện sáng" })).toHaveAttribute("title", "Giao diện sáng");
   });
 
   it("changes the month", async () => {

@@ -1,7 +1,10 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/jooservices/ot-manager/internal/testkit"
@@ -122,4 +125,20 @@ func TestFingerprintOnAClosedStoreFails(t *testing.T) {
 	testkit.NoError(t, s.Close())
 	_, err := s.Fingerprint(ctx)
 	testkit.Fails(t, "closed", err)
+}
+
+func TestABackupOfAnOlderVersionIsBroughtUpToDate(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "old.db")
+	raw := testkit.Must(sql.Open("sqlite", "file:"+path)).At(t)
+	first := testkit.Must(schemaFS.ReadFile("schema/001_init.sql")).At(t)
+	testkit.Must(raw.ExecContext(ctx, string(first)+"\nPRAGMA user_version = 1;\nINSERT INTO departments (key, name, sat_off, sun_off) VALUES ('BTR','Bảo trì',0,1);\nINSERT INTO holidays (day, name, src) VALUES ('2026-01-01','Tết','law');")).At(t)
+	testkit.NoError(t, raw.Close())
+	data := testkit.Must(os.ReadFile(path)).At(t)
+	s := newStore(t)
+	testkit.NoError(t, s.Restore(ctx, data))
+	testkit.Eq(t, "the data came along", len(testkit.Must(s.Departments(ctx)).At(t)), 1)
+	testkit.NoError(t, s.Log(ctx, LogEntry{Action: "x"}))
+	testkit.NoError(t, s.AddRows(ctx, KindOvertime, "a", "", []Row{{Month: 1, Data: "[1]"}}, nil))
+	testkit.Eq(t, "the newer tables work", len(testkit.Must(s.Batches(ctx, KindOvertime)).At(t)), 1)
 }

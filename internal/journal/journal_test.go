@@ -173,24 +173,24 @@ func TestEachPartOfTheSampleDataIsOneEntry(t *testing.T) {
 
 func TestAnImportThatAddsRowsAndMarksConflictsIsOneEntry(t *testing.T) {
 	s := open(t)
-	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "a.xls", []store.Row{{Month: 202611, Data: "[1]"}}, nil))
+	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "a.xls", "", []store.Row{{Month: 202611, Data: "[1]"}}, nil))
 	e, _ := last(t, s)
 	testkit.Eq(t, "plain", [2]string{e.Action, e.Summary}, [2]string{Import, "Nhập file Duyệt OT “a.xls”: 1 dòng mới."})
 	id := testkit.Must(s.Rows(ctx, store.KindOvertime, 0)).At(t)[0].ID
-	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "b.xls", nil, map[int64]string{id: "[2]"}))
+	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "b.xls", "", nil, map[int64]string{id: "[2]"}))
 	e, _ = last(t, s)
 	testkit.Eq(t, "with conflicts", e.Summary, "Nhập file Duyệt OT “b.xls”: 0 dòng mới, 1 dòng khác dữ liệu đã có (giữ nguyên, đã đánh dấu).")
 }
 
 func TestSettlingAConflictIsLogged(t *testing.T) {
 	s := open(t)
-	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "a.xls", []store.Row{{Month: 202611, Data: "[1]"}}, nil))
+	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "a.xls", "", []store.Row{{Month: 202611, Data: "[1]"}}, nil))
 	id := testkit.Must(s.Rows(ctx, store.KindAttendance, 0)).At(t)[0].ID
-	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "b.xls", nil, map[int64]string{id: "[2]"}))
+	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "b.xls", "", nil, map[int64]string{id: "[2]"}))
 	testkit.NoError(t, s.UpdateRow(ctx, store.KindAttendance, store.Row{ID: id, Month: 202611, Data: "[2]"}))
 	e, _ := last(t, s)
 	testkit.Eq(t, "taken", [2]any{e.Entity, strings.Contains(e.Detail, `"before":"[1]"`)}, [2]any{"bcc", true})
-	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "c.xls", nil, map[int64]string{id: "[3]"}))
+	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "c.xls", "", nil, map[int64]string{id: "[3]"}))
 	testkit.NoError(t, s.ClearConflict(ctx, store.KindAttendance, id))
 	e, _ = last(t, s)
 	testkit.Eq(t, "kept", e.Summary, "Giữ nguyên dòng 1 của Chấm công, bỏ dòng trong file.")
@@ -198,15 +198,15 @@ func TestSettlingAConflictIsLogged(t *testing.T) {
 
 func TestNothingIsLoggedWhenSettlingFails(t *testing.T) {
 	s := closed(t)
-	testkit.Fails(t, "add", s.AddRows(ctx, store.KindOvertime, "x", nil, nil))
+	testkit.Fails(t, "add", s.AddRows(ctx, store.KindOvertime, "x", "", nil, nil))
 	testkit.Fails(t, "update", s.UpdateRow(ctx, store.KindOvertime, store.Row{ID: 1}))
 	testkit.Fails(t, "keep", s.ClearConflict(ctx, store.KindOvertime, 1))
 }
 
 func TestRemovingRowsAndImportsIsLogged(t *testing.T) {
 	s := open(t)
-	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "a.xls", []store.Row{{Month: 1, Data: "[1]"}}, nil))
-	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "b.xls", []store.Row{{Month: 1, Data: "[2]"}, {Month: 1, Data: "[3]"}}, nil))
+	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "a.xls", "", []store.Row{{Month: 1, Data: "[1]"}}, nil))
+	testkit.NoError(t, s.AddRows(ctx, store.KindOvertime, "b.xls", "", []store.Row{{Month: 1, Data: "[2]"}, {Month: 1, Data: "[3]"}}, nil))
 	batches := testkit.Must(s.Batches(ctx, store.KindOvertime)).At(t)
 	n := testkit.Must(s.DeleteBatch(ctx, store.KindOvertime, batches[1].ID)).At(t)
 	e, _ := last(t, s)
@@ -224,4 +224,11 @@ func TestRemovingRowsAndImportsIsLogged(t *testing.T) {
 	testkit.Fails(t, "rows", err)
 	_, err = c.DeleteBatch(ctx, store.KindOvertime, 1)
 	testkit.Fails(t, "batch", err)
+}
+
+func TestAnImportThatAddsNothingSaysSo(t *testing.T) {
+	s := open(t)
+	testkit.NoError(t, s.AddRows(ctx, store.KindAttendance, "a.xls", "", nil, nil))
+	e, _ := last(t, s)
+	testkit.Eq(t, "nothing new", e.Summary, "Nhập file Chấm công “a.xls”: mọi dòng đã có, không thêm dòng nào.")
 }

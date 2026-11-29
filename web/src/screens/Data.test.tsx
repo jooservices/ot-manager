@@ -119,4 +119,19 @@ describe("Data", () => {
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Thoát" }));
     expect(await screen.findByText(/đã dừng/)).toBeVisible();
   });
+
+  it("lists the automatic backups and where they are kept", async () => {
+    stubApi({ "GET /api/backups": { body: { dir: "/data/backups", files: [{ name: "ot-manager-20261130-090000.db", size: 20480, at: "2026-11-30T02:00:00Z" }] } } });
+    renderScreen(<Data />);
+    expect(await screen.findByText("/data/backups")).toBeVisible();
+    expect(screen.getByText("ot-manager-20261130-090000.db")).toBeVisible();
+    expect(screen.getByText(/20 KB/)).toBeVisible();
+  });
+
+  it("says nothing about backups it could not read", async () => {
+    stubApi({ "GET /api/backups": { status: 500, body: { error: "x" } } });
+    renderScreen(<Data />);
+    expect(await screen.findByText("Sao lưu tự động")).toBeVisible();
+    expect(screen.queryByText(/ot-manager-/)).toBeNull();
+  });
 });

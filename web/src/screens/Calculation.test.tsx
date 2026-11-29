@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Calculation } from "./Calculation";
-import { boot, detailRow, report } from "../test/fixtures";
+import { boot, detailRow, report, summaryRow } from "../test/fixtures";
 import { exerciseTable, renderScreen, stubApi } from "../test/helpers";
 
 afterEach(() => {
@@ -37,7 +37,7 @@ describe("Calculation summary", () => {
   });
 
   it("says which file is still missing", async () => {
-    const none = { loaded: false, name: "", rows: 0 };
+    const none = { loaded: false, name: "", rows: 0, months: [] };
     const files = boot().files;
     for (const [missing, files2] of [["Duyệt OT", { ot: none, bcc: files.bcc }], ["Chấm công", { ot: files.ot, bcc: none }]] as const) {
       stubApi({ "GET /api/calculation": { body: report() }, "GET /api/bootstrap": { body: boot({ files: files2 }) } });
@@ -45,6 +45,28 @@ describe("Calculation summary", () => {
       expect(await screen.findByText(`Chưa có file ${missing}, nên kết quả chưa đầy đủ.`)).toBeVisible();
       view.unmount();
     }
+  });
+
+  it("shows how much of the monthly cap each person has used and filters the ones close to it", async () => {
+    const close = report({ summary: [summaryRow({ minutes: 1920 }), summaryRow({ employeeId: 2, name: "Trần Minh Duy", minutes: 2400 }), summaryRow({ employeeId: 3, name: "Chưa Phòng", minutes: 0 }), summaryRow({ employeeId: 4, name: "Lê Nhẹ", minutes: 300 })] });
+    await openSummary(close);
+    expect(screen.getByText("32,00 / 40 giờ (80%)")).toBeVisible();
+    expect(screen.getByText("40,00 / 40 giờ (100%)")).toHaveClass("bad");
+    expect(screen.getByText("5,00 / 40 giờ (13%)")).toHaveClass("neutral");
+    const alert = screen.getByText(/người đã dùng từ 80% mốc OT tháng \(40 giờ\)/).closest(".q") as HTMLElement;
+    await userEvent.click(within(alert).getByRole("button", { name: "Xem" }));
+    expect(await screen.findByText(/1–2 \/ 2 dòng/)).toBeVisible();
+    expect(screen.queryByText("Lê Nhẹ")).toBeNull();
+  });
+
+  it("warns when one of the two files has nothing of the month that is shown", async () => {
+    const files = boot().files;
+    stubApi({ "GET /api/calculation": { body: report() }, "GET /api/bootstrap": { body: boot({ files: { ot: files.ot, bcc: { ...files.bcc, months: [202607] } } }) } });
+    renderScreen(<Calculation tab="tinh-ot" initial={{}} />);
+    expect(await screen.findByText(/File Chấm công chưa có dòng nào của tháng 8\/2026/)).toBeVisible();
+    stubApi({ "GET /api/calculation": { body: report() }, "GET /api/bootstrap": { body: boot({ files: { ot: { ...files.ot, months: [202607] }, bcc: files.bcc } }) } });
+    renderScreen(<Calculation tab="tinh-ot" initial={{}} />);
+    expect((await screen.findAllByText(/File Duyệt OT chưa có dòng nào của tháng 8\/2026/)).length).toBeGreaterThan(0);
   });
 
   it("lists what needs a look and goes to it", async () => {

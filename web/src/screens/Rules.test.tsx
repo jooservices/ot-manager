@@ -92,6 +92,15 @@ describe("Rules", () => {
     expect(api.calls.some((c) => c.startsWith("PUT"))).toBe(false);
   });
 
+  it("says what is wrong while the person types, before Lưu", async () => {
+    stubApi();
+    await open();
+    await edit(/^Số giờ chuẩn/, "2700");
+    expect(await screen.findByText("Số giờ chuẩn mỗi tháng phải từ 1 đến 744 giờ (31 ngày × 24 giờ).")).toBeVisible();
+    await edit(/^Số giờ chuẩn/, "176");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows the server's message and keeps the draft", async () => {
     stubApi({ "PUT /api/rules": { status: 400, body: { error: "Quy tắc OT không hợp lệ" } } });
     await open();

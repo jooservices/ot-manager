@@ -1,8 +1,9 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "../icons";
+import { csvOf, saveText } from "../lib/csv";
 import { DateField } from "./DateField";
 import {
-  type Col, type DateRange, type Filter, type FilterValues, filterActive, filterRows, isDateFilter, nextSort, pageCount, pageRows, searchRows, sortRows, tableState,
+  type Col, type DateRange, type Filter, type FilterValues, filterActive, filterRows, isDateFilter, nextSort, pageCount, pageRows, rememberSize, searchRows, sortRows, tableState,
 } from "../lib/tableLogic";
 
 /** True for what has its own click inside a row: a button, a link or a form control. */
@@ -39,15 +40,18 @@ export interface TableProps<R> {
   select?: Selection;
   /** Makes each row open something when it is clicked (or when Enter is pressed on it). Controls inside the row keep their own click. */
   onRowClick?: (row: R) => void;
+  /** Adds an export button that saves the filtered rows as a CSV file of this name (without the extension). */
+  exportName?: string;
 }
 
 /** One table for the whole application: search, filter row, column chooser, sort, totals, paging. */
 export function Table<R>(props: TableProps<R>) {
-  const { id, label, cols, rows, rowKey, text, filters = [], pin = 0, pinW = [56, 96], chooser, hidden = [], toolbar, rowClass, select, onRowClick } = props;
+  const { id, label, cols, rows, rowKey, text, filters = [], pin = 0, pinW = [56, 96], chooser, hidden = [], toolbar, rowClass, select, onRowClick, exportName } = props;
   const state = tableState(id);
   const [, redraw] = useState(0);
   const update = (patch: Partial<typeof state>) => {
     Object.assign(state, patch);
+    if (patch.size !== undefined) rememberSize(id, patch.size);
     redraw((n) => n + 1);
   };
   const [menuOpen, setMenuOpen] = useState(false);
@@ -77,6 +81,10 @@ export function Table<R>(props: TableProps<R>) {
   const setFilter = (name: string, value: string | DateRange) => update({ f: { ...state.f, [name]: value }, page: 0 });
   const toggle = (label: string) => update({ cols: chosen.has(label) ? [...chosen].filter((l) => l !== label) : [...chosen, label] });
 
+  const exportCsv = () => {
+    const exported = visible.map((i) => cols[i] as Col<R>).filter((c) => c.text);
+    saveText(`${exportName}.csv`, csvOf([exported.map((c) => c.label), ...sorted.map((r, n) => exported.map((c) => (c.text as NonNullable<Col<R>["text"]>)(r, n + 1)))]));
+  };
   const rowKeys = sorted.map(rowKey);
   const pageKeys = shown.map(rowKey);
   const pageSelected = pageKeys.length > 0 && pageKeys.every((k) => select?.selected.has(k));
@@ -100,6 +108,7 @@ export function Table<R>(props: TableProps<R>) {
           <input type="search" placeholder="Tìm kiếm" autoComplete="off" aria-label={`Tìm trong ${label}`} value={state.q} onChange={(e) => update({ q: e.target.value, page: 0 })} />
         </label>
         {toolbar}
+        {exportName && <button className="btn" type="button" onClick={exportCsv}><Icon name="dl" />Xuất CSV</button>}
         {chooser && (
           <div className="menu-wrap" ref={menu}>
             <button className="btn" type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>

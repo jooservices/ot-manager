@@ -44,7 +44,7 @@ function ToastHost({ children, gate }: { children: ReactElement; gate: boolean }
   return (
     <>
       {app.boot || !gate ? children : null}
-      <Toast message={app.toast} onClose={app.clearToast} />
+      <Toast message={app.toast} undo={app.toastUndo} onClose={app.clearToast} />
     </>
   );
 }

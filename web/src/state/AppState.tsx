@@ -9,6 +9,8 @@ export interface AppState {
   loadError: string;
   busy: string;
   toast: string;
+  /** What the "Hoàn tác" button of the toast does, when the message offers to undo something. */
+  toastUndo: (() => void) | null;
   /** A remark shown at the top of a settings screen after a change that affects the calculation. */
   notice: { view: string; text: string } | null;
   setMonth: (month: number) => void;
@@ -16,7 +18,7 @@ export interface AppState {
   reload: () => Promise<void>;
   /** Runs an action behind the waiting layer; an error comes back as its message. */
   run: (text: string, action: () => Promise<void>) => Promise<string>;
-  say: (message: string) => void;
+  say: (message: string, undo?: () => void) => void;
   clearToast: () => void;
   setNotice: (view: string, text: string) => void;
 }
@@ -44,6 +46,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState("");
+  const [toastUndo, setToastUndo] = useState<(() => void) | null>(null);
+  const say = useCallback((message: string, undo?: () => void) => {
+    setToast(message);
+    setToastUndo(undo ? () => undo : null);
+  }, []);
+  const clearToast = useCallback(() => say(""), [say]);
   const [notice, setNoticeState] = useState<{ view: string; text: string } | null>(null);
   const [version, setVersion] = useState(0);
   const month = boot ? effectiveMonth(chosen, boot.months) : 0;
@@ -85,10 +93,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const value = useMemo<AppState>(
     () => ({
-      boot, report, month, loadError, busy, toast, notice, setMonth: setChosen, reload, run, say: setToast, clearToast: () => setToast(""),
+      boot, report, month, loadError, busy, toast, toastUndo, notice, setMonth: setChosen, reload, run, say, clearToast,
       setNotice: (view: string, text: string) => setNoticeState({ view, text }),
     }),
-    [boot, report, month, loadError, busy, toast, notice, reload, run],
+    [boot, report, month, loadError, busy, toast, toastUndo, notice, reload, run, say, clearToast],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

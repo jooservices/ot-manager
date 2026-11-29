@@ -1,6 +1,7 @@
 import { Notice } from "../components/Dialog";
+import { Icon } from "../icons";
 import { Plain } from "../components/Plain";
-import { BAND_NAME, TYPE_NAME, type PayLine, coefText, payLines } from "../lib/ot";
+import { BAND_NAME, NEAR_CAP, TYPE_NAME, type PayLine, capShare, coefText, payLines } from "../lib/ot";
 import { hoursText, isoToVn, moneyText, weekdayNames } from "../lib/format";
 import { go } from "../lib/route";
 import type { Col } from "../lib/tableLogic";
@@ -51,13 +52,19 @@ export function PersonOt({ row, details, employee, rules, month, onClose }: {
         </>
       ) : <p className="muted">Tháng này người này không có giờ OT nào được tính tiền.</p>}
       <p className="cnote">
+        Mốc OT mỗi tháng: đã dùng <b>{hoursText(row.minutes)} / {rules.monthCapHours} giờ</b> ({Math.round(capShare(row.minutes, rules.monthCapHours) * 100)}%){capShare(row.minutes, rules.monthCapHours) >= NEAR_CAP ? " — gần hoặc đã chạm mốc." : "."}
+      </p>
+      <p className="cnote">
         Giờ chịu thuế là giờ vượt mốc ngày ({rules.dayCapHours.ordinary} giờ ngày thường, {rules.dayCapHours.rest} giờ ngày nghỉ, {rules.dayCapHours.holiday} giờ ngày lễ),
         mốc tháng ({rules.monthCapHours} giờ) hoặc mốc năm ({rules.yearCapHours} giờ); một giờ vượt nhiều mốc chỉ tính một lần.
         Tháng này vượt ngày {hoursText(row.dayExcess)} giờ, vượt tháng {hoursText(row.monthExcess)} giờ, vượt năm {hoursText(row.yearExcess)} giờ,
         nên <b>{hoursText(row.taxable)} giờ</b> chịu thuế, tiền OT chịu thuế <b>{moneyText(row.taxMoney)} đ</b>. OT lũy kế năm: {hoursText(row.yearToDate)} giờ.
       </p>
       {mine.length > 0 && <Plain label="Các lần OT trong tháng" cols={registrationCols} rows={mine} />}
-      {row.employeeId > 0 && <p><button className="link" type="button" onClick={open}>Xem từng lần OT của người này</button></p>}
+      <p className="noprint">
+        {row.employeeId > 0 && <button className="link" type="button" onClick={open}>Xem từng lần OT của người này</button>}{" "}
+        <button className="btn" type="button" onClick={() => window.print()}><Icon name="dl" />In phiếu</button>
+      </p>
     </Notice>
   );
 }

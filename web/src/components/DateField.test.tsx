@@ -27,6 +27,10 @@ describe("DateField", () => {
     await userEvent.type(box, "31022026");
     expect(box).toHaveValue("31/02/2026");
     expect(seen).toHaveBeenLastCalledWith("");
+    await userEvent.clear(box);
+    await userEvent.type(box, "99992026");
+    expect(box).toHaveValue("99/99/2026");
+    expect(seen).toHaveBeenLastCalledWith("");
   });
 
   it("shows a value set from outside and keeps a partial text while it is typed", async () => {

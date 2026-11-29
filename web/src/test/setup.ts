@@ -4,4 +4,7 @@ import { afterEach } from "vitest";
 
 // A busy machine can make a screen take longer than the default second to settle.
 configure({ asyncUtilTimeout: 5000 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear(); // what a screen remembers (page sizes, theme) must not leak into the next test
+});

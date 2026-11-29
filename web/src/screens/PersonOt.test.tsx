@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { boot, detailRow, summaryRow } from "../test/fixtures";
 import { PersonOt } from "./PersonOt";
@@ -9,9 +10,27 @@ const show = (e: Employee | undefined, details = [detailRow()]) =>
   render(<PersonOt row={summaryRow()} details={details} employee={e} rules={boot().rules} month="8/2026" onClose={vi.fn()} />);
 
 describe("PersonOt", () => {
+  it("prints the explanation of the pay", async () => {
+    const print = vi.fn();
+    vi.stubGlobal("print", print);
+    show(employee());
+    await userEvent.click(screen.getByRole("button", { name: "In phiếu" }));
+    expect(print).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
   it("says how the hourly pay comes from the monthly salary", () => {
     show(employee());
     expect(screen.getByText(/12\.000\.000 đ lương tháng ÷ 200 giờ chuẩn = 60\.000 đ\/giờ/)).toBeVisible();
+  });
+
+  it("says how much of the monthly cap is used, and when it is close", () => {
+    const { unmount } = render(<PersonOt row={summaryRow({ minutes: 150 })} details={[detailRow()]} employee={employee()} rules={boot().rules} month="8/2026" onClose={vi.fn()} />);
+    expect(screen.getByText(/2,50 \/ 40 giờ/)).toBeVisible();
+    expect(screen.queryByText(/gần hoặc đã chạm mốc/)).toBeNull();
+    unmount();
+    render(<PersonOt row={summaryRow({ minutes: 2160 })} details={[detailRow()]} employee={employee()} rules={boot().rules} month="8/2026" onClose={vi.fn()} />);
+    expect(screen.getByText(/gần hoặc đã chạm mốc/)).toBeVisible();
   });
 
   it("says when the hourly pay was typed in", () => {

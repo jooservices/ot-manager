@@ -5,7 +5,8 @@ import { isoToVn, vnToIso } from "../lib/format";
 /** The ISO day of a text typed as dd/mm/yyyy; "" when it is not a real date. */
 const realIso = (text: string): string => {
   const iso = vnToIso(text);
-  return iso !== "" && new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) === iso ? iso : "";
+  const day = new Date(`${iso}T00:00:00Z`);
+  return iso !== "" && !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === iso ? iso : "";
 };
 
 /** Groups typed digits as dd/mm/yyyy. */

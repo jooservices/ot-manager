@@ -33,6 +33,8 @@ type Report struct {
 	// Added, Existing and Conflicts say what an import did with the rows: new rows stored, rows already stored
 	// exactly so, and stored rows that differ from the file and were marked instead of changed.
 	Added, Existing, Conflicts int
+	// SameAs and SameAt name the earlier import when the whole file is one that was imported before: nothing is read.
+	SameAs, SameAt string
 }
 
 // problems collects the errors and warnings found while reading.

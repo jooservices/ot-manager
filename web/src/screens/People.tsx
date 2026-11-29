@@ -104,12 +104,12 @@ export function People({ initial }: { initial: Record<string, string> }) {
   );
 
   const cols = useMemo<Col<Employee>[]>(() => [
-    { label: "#", cls: "num", cell: (_e, n) => String(n) },
-    { label: "Mã NV", sort: (e) => e.code || "~", cell: (e) => (e.code ? e.code : <span className="muted">chưa có</span>) },
-    { label: "Họ và Tên", sort: (e) => e.name, cell: (e) => <button className="link plain" type="button" onClick={() => go("tinh-ot-chi-tiet", { emp: String(e.id) })}>{e.name}</button> },
-    { label: "Phòng", sort: (e) => deptName(e.deptId) || "~", cell: (e) => (e.deptId === 0 ? <span className="chip bad">Chưa thuộc phòng nào</span> : deptName(e.deptId)) },
-    { label: "Lương tháng (đ)", cls: "num", sort: (e) => e.salary, cell: (e) => numberInput(e, "salary", e.salary, "Lương tháng") },
-    { label: "Lương giờ (đ)", cls: "num", sort: hourlyOf, cell: (e) => numberInput(e, "hourly", hourlyOf(e), "Lương giờ") },
+    { label: "#", cls: "num", cell: (_e, n) => String(n), text: (_e, n) => String(n) },
+    { label: "Mã NV", text: (e) => e.code, sort: (e) => e.code || "~", cell: (e) => (e.code ? e.code : <span className="muted">chưa có</span>) },
+    { label: "Họ và Tên", text: (e) => e.name, sort: (e) => e.name, cell: (e) => <button className="link plain" type="button" onClick={() => go("tinh-ot-chi-tiet", { emp: String(e.id) })}>{e.name}</button> },
+    { label: "Phòng", text: (e) => deptName(e.deptId), sort: (e) => deptName(e.deptId) || "~", cell: (e) => (e.deptId === 0 ? <span className="chip bad">Chưa thuộc phòng nào</span> : deptName(e.deptId)) },
+    { label: "Lương tháng (đ)", cls: "num", text: (e) => String(e.salary), sort: (e) => e.salary, cell: (e) => numberInput(e, "salary", e.salary, "Lương tháng") },
+    { label: "Lương giờ (đ)", cls: "num", text: (e) => String(Math.round(hourlyOf(e))), sort: hourlyOf, cell: (e) => numberInput(e, "hourly", hourlyOf(e), "Lương giờ") },
     {
       label: "Nguồn lương giờ",
       tip: `Tự tính = lương tháng ÷ ${standard} giờ chuẩn (đổi số giờ chuẩn trong Quy tắc OT). Sửa tay = số đã nhập trực tiếp.`,
@@ -137,7 +137,7 @@ export function People({ initial }: { initial: Record<string, string> }) {
       {orphans > 0 && <div className="alert" role="alert"><b>{orphans} nhân sự chưa thuộc phòng nào.</b> Mở “Sửa” và chọn phòng để nhân sự có mã NV và có ngày nghỉ.</div>}
       <section className="card">
         <Table
-          id="nhan-su" label="Nhân sự" cols={cols} rows={rows} rowKey={(e) => String(e.id)} text={(e) => `${e.code} ${e.name} ${deptName(e.deptId)}`} filters={filters}
+          id="nhan-su" exportName="nhan-su" label="Nhân sự" cols={cols} rows={rows} rowKey={(e) => String(e.id)} text={(e) => `${e.code} ${e.name} ${deptName(e.deptId)}`} filters={filters}
           pin={3} rowClass={(e) => (e.deptId === 0 ? "orphan" : "")} select={{ selected: deletion.selected, onChange: deletion.setSelected }}
           toolbar={(<>
             <button className="btn primary" type="button" onClick={() => setEditing("new")}><Icon name="add" />Thêm nhân sự</button>

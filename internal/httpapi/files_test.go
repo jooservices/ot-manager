@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jooservices/ot-manager/internal/backup"
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/fileimport"
 	"github.com/jooservices/ot-manager/internal/maintenance"
@@ -46,9 +48,9 @@ func TestBootstrapOfAnEmptyApplication(t *testing.T) {
 }
 
 func TestBootstrapFailsWhenAnyReadFails(t *testing.T) {
-	for _, name := range []string{"departments", "employees", "employees2", "holidays", "settings", "months", "fileinfo", "rowcount"} {
+	for _, name := range []string{"departments", "employees", "employees2", "holidays", "settings", "months", "fileinfo", "rowcount", "monthsof"} {
 		e := newEnv(t)
-		if name == "rowcount" {
+		if name == "rowcount" || name == "monthsof" {
 			testkit.NoError(t, e.st.ReplaceFile(ctx, store.KindOvertime, "ot.xls", nil))
 		}
 		e.f.fail[strings.TrimSuffix(name, "2")] = 1 + strings.Count(name, "2")
@@ -353,9 +355,9 @@ func TestImportsAddUpAndAConflictIsShownAndSettledFromThePage(t *testing.T) {
 
 func TestACorruptOfferIsAnError(t *testing.T) {
 	e := newEnv(t)
-	testkit.NoError(t, e.st.AddRows(ctx, store.KindOvertime, "a", []store.Row{{Month: 202607, Data: "[1]"}}, nil))
+	testkit.NoError(t, e.st.AddRows(ctx, store.KindOvertime, "a", "", []store.Row{{Month: 202607, Data: "[1]"}}, nil))
 	id := testkit.Must(e.st.Rows(ctx, store.KindOvertime, 0)).At(t)[0].ID
-	testkit.NoError(t, e.st.AddRows(ctx, store.KindOvertime, "b", nil, map[int64]string{id: "nope"}))
+	testkit.NoError(t, e.st.AddRows(ctx, store.KindOvertime, "b", "", nil, map[int64]string{id: "nope"}))
 	testkit.Eq(t, "decode", e.status("GET", "/api/data/ot", nil), http.StatusInternalServerError)
 }
 
@@ -394,4 +396,63 @@ func TestARowCanBeEditedFromThePage(t *testing.T) {
 	testkit.Eq(t, "bad body", e.status("PUT", "/api/data/ot/"+id, "x"), http.StatusBadRequest)
 	testkit.Eq(t, "bad id", e.status("PUT", "/api/data/ot/x", editInput{}), http.StatusNotFound)
 	testkit.Eq(t, "bad kind", e.status("PUT", "/api/data/zzz/1", editInput{}), http.StatusNotFound)
+}
+
+func TestTheSameFileIsNotImportedTwiceFromThePage(t *testing.T) {
+	e := newEnv(t)
+	in := upload("a.xls", otRow("An"))
+	in.Hash = "abc"
+	first := decode[importResult](t, e.call("POST", "/api/files/ot", in))
+	testkit.Eq(t, "first", [2]any{first.Added, first.SameAs}, [2]any{1, ""})
+	again := decode[importResult](t, e.call("POST", "/api/files/ot", in))
+	testkit.Eq(t, "again", [3]any{again.SameAs, again.SameAt != "", again.Added}, [3]any{"a.xls", true, 0})
+}
+
+func TestARemovalCanBeUndoneFromThePage(t *testing.T) {
+	e := newEnv(t)
+	decode[importResult](t, e.call("POST", "/api/files/ot", upload("a.xls", otRow("An"), otRow("Bình"))))
+	rows := decode[fileRows](t, e.call("GET", "/api/data/ot", nil))
+	e.call("DELETE", "/api/data/ot/rows", deleteInput{IDs: rows.IDs[:1]})
+	back := decode[map[string]int](t, e.call("POST", "/api/data/ot/undelete", nil))
+	testkit.Eq(t, "restored", back["restored"], 1)
+	testkit.Eq(t, "nothing more", e.status("POST", "/api/data/ot/undelete", nil), http.StatusBadRequest)
+	testkit.Eq(t, "bad kind", e.status("POST", "/api/data/zzz/undelete", nil), http.StatusNotFound)
+}
+
+func TestManyPeopleCanBeAddedAtOnce(t *testing.T) {
+	e := newEnv(t)
+	dept := decode[store.Department](t, e.call("POST", "/api/departments", map[string]any{"name": "Bảo trì", "key": "BTR"}))
+	res := decode[struct {
+		Created int
+		Skipped []skippedPerson
+	}](t, e.call("POST", "/api/employees/bulk", map[string]any{"items": []bulkPerson{{Name: "An", DeptID: dept.ID}, {Name: "AN", DeptID: dept.ID}, {Name: "Bình"}}}))
+	testkit.Eq(t, "created", res.Created, 2)
+	testkit.Eq(t, "the duplicate is named", [2]any{len(res.Skipped), res.Skipped[0].Name}, [2]any{1, "AN"})
+	testkit.Eq(t, "bad body", e.status("POST", "/api/employees/bulk", "x"), http.StatusBadRequest)
+	e.f.fail["employees"] = 1
+	testkit.Eq(t, "store failure", e.status("POST", "/api/employees/bulk", map[string]any{"items": []bulkPerson{{Name: "Chi"}}}), http.StatusInternalServerError)
+}
+
+func TestTheMonthsOfEachFileAreReported(t *testing.T) {
+	e := newEnv(t)
+	decode[importResult](t, e.call("POST", "/api/files/ot", upload("a.xls", otRow("An"))))
+	b := decode[bootstrap](t, e.call("GET", "/api/bootstrap", nil))
+	testkit.Eq(t, "ot", [2]int{len(b.Files["ot"].Months), b.Files["ot"].Months[0]}, [2]int{1, 202607})
+	testkit.Eq(t, "bcc", len(b.Files["bcc"].Months), 0)
+}
+
+func TestOneImportCanBeRemovedAndTheBackupsAreListed(t *testing.T) {
+	e := newEnv(t)
+	decode[importResult](t, e.call("POST", "/api/files/ot", upload("a.xls", otRow("An"))))
+	decode[importResult](t, e.call("POST", "/api/files/ot", upload("b.xls", otRow("Bình"))))
+	rows := decode[fileRows](t, e.call("GET", "/api/data/ot", nil))
+	gone := decode[map[string]int](t, e.call("DELETE", "/api/data/ot/batches/"+strconv.FormatInt(rows.Batches[0].ID, 10), nil))
+	testkit.Eq(t, "the older import goes", gone["deleted"], 1)
+	testkit.Eq(t, "bad kind", e.status("DELETE", "/api/data/zzz/batches/1", nil), http.StatusNotFound)
+	testkit.Eq(t, "bad id", e.status("DELETE", "/api/data/ot/batches/x", nil), http.StatusNotFound)
+	e.backupDir, e.backups = "/data/backups", []backup.Info{{Name: "ot-manager-20261130-090000.db", Size: 12}}
+	got := decode[map[string]any](t, e.call("GET", "/api/backups", nil))
+	testkit.Eq(t, "dir", got["dir"], "/data/backups")
+	e.backupErr = errors.New("unreadable")
+	testkit.Eq(t, "failure", e.status("GET", "/api/backups", nil), http.StatusInternalServerError)
 }

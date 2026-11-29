@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Confirm, Dialog } from "../components/Dialog";
 import { ChangeNotice } from "../components/ChangeNotice";
 import { DateField } from "../components/DateField";
@@ -6,9 +6,12 @@ import { RowActions } from "../components/RowActions";
 import { Head, Table } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
+import { readSheet } from "../lib/excel";
+import { holidaysOfSheet } from "../lib/holidays";
 import { isoToVn, weekdayNames } from "../lib/format";
 import type { Col, Filter } from "../lib/tableLogic";
 import { useApp, useData } from "../state/AppState";
+import { useDeletion } from "../state/useDeletion";
 import type { Holiday } from "../types";
 
 const wdOfIso = (iso: string): number => new Date(`${iso}T00:00:00Z`).getUTCDay();
@@ -100,6 +103,20 @@ export function Holidays() {
     { label: "Nguồn", sort: (h) => h.src, cell: (h) => <span className="chip neutral">{h.src || "Thêm tay"}</span> },
     { label: "Thao tác", cell: (h) => <RowActions editLabel="Sửa tên" onEdit={() => setDay(h.day)} onDelete={() => setDeleting(h)} /> },
   ], []);
+  const deletion = useDeletion<Holiday>({ noun: "ngày lễ", nameOf: (h) => isoToVn(h.day), remove: (h) => api.deleteHoliday(h.day) });
+  const chosen = inYear.filter((h) => deletion.selected.has(h.day));
+  const picker = useRef<HTMLInputElement>(null);
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    let message = "";
+    const error = await app.run("Đang đọc file…", async () => {
+      const { found, skipped } = holidaysOfSheet(await readSheet(await file.arrayBuffer()));
+      for (const h of found) await api.saveHoliday(h.day, h.name);
+      await app.reload();
+      message = `Đã thêm ${found.length} ngày lễ${skipped ? `; bỏ qua ${skipped} dòng không đọc được` : ""}.`;
+    });
+    app.say(error || message);
+  };
   const filters = useMemo<Filter<Holiday>[]>(() => [
     { label: "Tháng", options: () => Array.from({ length: 12 }, (_v, i): [string, string] => [p2(i + 1), `Tháng ${i + 1}`]), test: (h, v) => h.day.slice(5, 7) === v },
   ], []);
@@ -129,10 +146,26 @@ export function Holidays() {
         </div>
       </section>
       <section className="card">
-        <Table id="ngay-le-list" label="Ngày lễ" cols={cols} rows={inYear} rowKey={(h) => h.day} text={(h) => `${h.day} ${isoToVn(h.day)} ${h.name}`} filters={filters} pin={3} pinW={[56, 120]} />
+        <Table
+          id="ngay-le-list" label="Ngày lễ" cols={cols} rows={inYear} rowKey={(h) => h.day} text={(h) => `${h.day} ${isoToVn(h.day)} ${h.name}`} filters={filters} pin={3} pinW={[56, 120]}
+          select={{ selected: deletion.selected, onChange: deletion.setSelected }}
+          toolbar={
+            <>
+              {chosen.length > 0 && <button className="btn danger" type="button" onClick={() => deletion.ask(chosen)}><Icon name="del" />Xóa đã chọn ({chosen.length})</button>}
+              <button className="btn" type="button" onClick={() => picker.current?.click()}><Icon name="upload" />Nhập từ file Excel</button>
+              <input ref={picker} type="file" hidden accept=".xls,.xlsx,.xlsm,.xlsb" aria-label="Chọn file ngày lễ" onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} />
+            </>
+          }
+        />
+        <p className="cnote">File Excel gồm hai cột: ngày (dd/mm/yyyy hoặc ô ngày của Excel) và tên ngày lễ; dòng đầu là tiêu đề.</p>
       </section>
       {day && <HolidayDialog key={day} day={day} holiday={byDay.get(day)} onClose={() => setDay(null)} onDelete={() => setDeleting(byDay.get(day) as Holiday)} />}
       {range && <RangeDialog year={year} onClose={() => setRange(false)} />}
+      {deletion.pending && (
+        <Confirm title="Xóa ngày lễ" onClose={deletion.cancel} onYes={() => void deletion.confirm()}>
+          {deletion.pending.length === 1 ? `Xóa ngày lễ “${(deletion.pending[0] as Holiday).name}” (${isoToVn((deletion.pending[0] as Holiday).day)})? Thao tác này không hoàn tác.` : `Xóa ${deletion.pending.length} ngày lễ đã chọn? Thao tác này không hoàn tác.`}
+        </Confirm>
+      )}
       {deleting && <Confirm title="Xóa ngày lễ" onClose={() => setDeleting(null)} onYes={() => void remove(deleting)}>Xóa ngày lễ “{deleting.name}” ({isoToVn(deleting.day)})? Thao tác này không hoàn tác.</Confirm>}
     </>
   );

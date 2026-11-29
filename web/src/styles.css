@@ -157,6 +157,7 @@ th.pin1, th.pin2, th.pin3 { z-index: 3; }
 .chip.ok { background: var(--ok-bg); color: var(--ok-fg); }
 .chip.wait { background: var(--wait-bg); color: var(--wait-fg); }
 .chip.bad { background: var(--bad-bg); color: var(--bad-fg); }
+.chip.info { background: var(--primary-soft); color: var(--primary); }
 .chip.neutral { background: var(--surface-2); color: var(--text); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 
@@ -216,7 +217,7 @@ th.pin1, th.pin2, th.pin3 { z-index: 3; }
 .day.hol { background: var(--primary); color: var(--on-primary); font-weight: 500; }
 .day:focus-visible { outline: 2px solid var(--accent); }
 
-@media (max-width: 760px) {
+@media (max-width: 960px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--border); padding: var(--sp2) max(var(--sp2), env(safe-area-inset-left, 0px)); overflow-x: auto; }
   nav a { white-space: nowrap; }
@@ -263,7 +264,7 @@ tbody tr.conflict:hover td { background: color-mix(in srgb, var(--wait-bg) 90%, 
 .datefield .datepick { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .fld .datefield input:not(.datepick) { flex: 1; }
 .dialog ul.scroll { max-height: 40vh; overflow: auto; }
-.selbar { padding: var(--sp2) var(--sp4); background: var(--primary-soft); color: var(--text); font-size: var(--fs-small); text-align: center; }
+.selbar { width: 100%; padding: var(--sp2) var(--sp4); background: var(--primary-soft); color: var(--text); font-size: var(--fs-small); text-align: center; }
 tbody tr.fresh td:first-child { box-shadow: inset 3px 0 0 var(--ok-fg); }
 tbody tr.fresh.conflict td:first-child { box-shadow: inset 3px 0 0 var(--wait-fg); }
 .legend { display: flex; gap: var(--sp4); flex-wrap: wrap; padding: var(--sp2) var(--sp4); color: var(--muted); font-size: var(--fs-small); }
@@ -271,3 +272,29 @@ tbody tr.fresh.conflict td:first-child { box-shadow: inset 3px 0 0 var(--wait-fg
 .legend i.new { background: var(--ok-fg); }
 .legend i.diff { background: var(--wait-fg); }
 .editgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp2) var(--sp4); max-height: 60vh; overflow: auto; }
+details.advanced > summary { cursor: pointer; list-style: none; }
+details.advanced > summary::before { content: "▸ "; }
+details.advanced[open] > summary::before { content: "▾ "; }
+
+/* Light theme: the same tokens with light values, chosen with the button in the bar and remembered */
+:root[data-theme="light"] {
+  --bg: #F4F6F8; --surface: #FFFFFF; --surface-2: #EEF1F4; --appbar: #1E1E1E; --on-appbar: #FFFFFF;
+  --primary: #1565C0; --on-primary: #FFFFFF; --primary-soft: #DCE9F8;
+  --accent: #1565C0; --text: #1F2933; --muted: #5F6B7A; --border: #D5DBE3; --error: #C62828;
+  --ok-bg: #DDF3E0; --ok-fg: #1B6B2A; --wait-bg: #FFF1D6; --wait-fg: #8A5A00; --bad-bg: #FBE0DE; --bad-fg: #B3261E;
+  --shadow: 0 1px 3px rgba(0,0,0,.15);
+  color-scheme: light;
+}
+:root[data-theme="light"] input[type=date] { color-scheme: light; }
+.appbar .ibtn.theme { color: var(--on-appbar); }
+.backups { margin: 0; padding: var(--sp2) var(--sp4) var(--sp3) var(--sp5); color: var(--muted); font-size: var(--fs-small); }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95em; }
+
+/* Printing a person's pay explanation: only the dialog, in black on white */
+@media print {
+  body * { visibility: hidden; }
+  .dialog, .dialog * { visibility: visible; color: #000; background: transparent; box-shadow: none; }
+  .overlay { position: static; background: none; }
+  .dialog { position: absolute; left: 0; top: 0; width: 100%; max-height: none; border: 0; }
+  .dialog .dlgact, .dialog .noprint { display: none; }
+}

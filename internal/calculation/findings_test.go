@@ -159,3 +159,20 @@ func TestTheYearlyTotalRestartsInJanuary(t *testing.T) {
 	testkit.Eq(t, "december", w.report(202612).Summary[0].YearToDate, 120)
 	testkit.Eq(t, "january", w.report(202701).Summary[0].YearToDate, 120)
 }
+
+func TestRowsWithoutAMonthAreNotListedAsMonths(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, rowOf(0, otCells("An", fileimport.Approved, wed1Jul, hm(17, 30), hm(19, 30), "")))
+	testkit.Eq(t, "months", len(w.report(0).Months), 0)
+}
+
+func TestAttendanceWithOnlyOneTimeIsKept(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	onlyIn := attCells("BTR001", thu2Jul, hm(18, 0), 0)
+	onlyOut := attCells("BTR001", wed1Jul, 0, hm(19, 0))
+	onlyIn[fileimport.AttOut], onlyOut[fileimport.AttIn] = "", ""
+	w.load(store.KindAttendance, rowOf(jul, onlyIn), rowOf(jul, onlyOut))
+	testkit.Eq(t, "kept as presence", len(w.report(0).Unregistered), 2)
+}

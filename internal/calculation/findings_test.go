@@ -141,3 +141,21 @@ func TestPresenceOfAnUnapprovedRegistrationIsNotShown(t *testing.T) {
 	d := w.report(0).Details[0]
 	testkit.Eq(t, "presence", d.PresentFrom+d.PresentTo, "")
 }
+
+func TestAManualHourlyRateIsASalary(t *testing.T) {
+	w := newWorld(t)
+	testkit.Must(w.st.CreateEmployee(ctx, store.Employee{Code: "BTR001", Name: "An", DeptID: w.dept, Hourly: 80_000})).At(t)
+	testkit.Eq(t, "no salary", w.report(0).Quality.NoSalary, 0)
+}
+
+func TestTheYearlyTotalRestartsInJanuary(t *testing.T) {
+	const dec30, jan4 = 46386.0, 46391.0
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime,
+		rowOf(202612, otCells("An", fileimport.Approved, dec30, hm(17, 30), hm(19, 30), "")),
+		rowOf(202701, otCells("An", fileimport.Approved, jan4, hm(17, 30), hm(19, 30), "")))
+	w.load(store.KindAttendance, rowOf(202612, attCells("BTR001", dec30, hm(17, 0), hm(20, 0))), rowOf(202701, attCells("BTR001", jan4, hm(17, 0), hm(20, 0))))
+	testkit.Eq(t, "december", w.report(202612).Summary[0].YearToDate, 120)
+	testkit.Eq(t, "january", w.report(202701).Summary[0].YearToDate, 120)
+}

@@ -5,9 +5,11 @@ import (
 	"strings"
 )
 
+// Positions of the cells the calculation reads in a row of the attendance report; AttGroup is the cell
+// appended after the 54 columns with the department heading the row sat under.
 const (
-	attCode, attDate, attIn, attOut = 0, 2, 7, 8
-	attGroup                        = 54
+	AttCode, AttDate, AttIn, AttOut = 0, 2, 7, 8
+	AttGroup                        = 54
 )
 
 var recordCount = regexp.MustCompile(`\s*\(Tổng số records:.*\)\s*$`)
@@ -32,14 +34,14 @@ func groupTitle(row []any) (string, bool) {
 }
 
 func (s *attendanceScan) row(line int, row []any) {
-	code := text(row[attCode])
+	code := text(row[AttCode])
 	if code == "" {
 		s.errorf("Dòng %d: thiếu Mã NV.", line)
 	}
-	if !validDate(row[attDate]) {
+	if !validDate(row[AttDate]) {
 		s.errorf("Dòng %d: Ngày không hợp lệ.", line)
 	}
-	for _, k := range []int{attIn, attOut} {
+	for _, k := range []int{AttIn, AttOut} {
 		if !blank(row[k]) && !validAttendanceTime(row[k]) {
 			s.errorf("Dòng %d: %s không phải giờ hợp lệ.", line, attendanceColumns[k])
 		}
@@ -47,7 +49,7 @@ func (s *attendanceScan) row(line int, row []any) {
 	if code != "" && !s.directory.Codes[code] {
 		s.unknown.add(code)
 	}
-	s.duplicate(line, code, row[attDate])
+	s.duplicate(line, code, row[AttDate])
 }
 
 func validAttendanceTime(v any) bool {
@@ -78,7 +80,7 @@ func scanAttendance(rows [][]any, dir Directory) Report {
 		}
 		row := normalize(raw, len(attendanceColumns))
 		s.row(i+2, row)
-		out = append(out, Row{Month: dayMonth(row[attDate]), Cells: append(row, s.group)})
+		out = append(out, Row{Month: dayMonth(row[AttDate]), Cells: append(row, s.group)})
 	}
 	if len(s.unknown.items) > 0 {
 		s.warnf("%d Mã NV không có trong Nhân sự: %s.", len(s.unknown.items), list(s.unknown.items, 8))

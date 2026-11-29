@@ -1,11 +1,11 @@
-// Package fileimport validates the rows of the two Excel files (approved OT list and attendance) that the
+// Package fileimport validates the rows of the two Excel files (Approved OT list and attendance) that the
 // browser reads, and turns the valid ones into rows ready to store. The server is the authority: a file with
 // any error is refused as a whole, warnings never block.
 package fileimport
 
 import "github.com/jooservices/ot-manager/internal/store"
 
-// Columns of the approved OT list ("1 DS KY OT"), in file order.
+// Columns of the Approved OT list ("1 DS KY OT"), in file order.
 var otColumns = []string{
 	"#", "Họ và Tên", "Trạng thái", "Đơn Vị", "Ngày đăng ký", "Bắt đầu", "Kết thúc", "Số phút đăng ký",
 	"Lý do tăng ca", "Diễn giải", "Người tạo", "Ngày tạo", "Ngày Duyệt", "Người Duyệt",

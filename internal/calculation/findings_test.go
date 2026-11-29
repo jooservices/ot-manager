@@ -1,0 +1,143 @@
+package calculation
+
+import (
+	"testing"
+
+	"github.com/jooservices/ot-manager/internal/fileimport"
+	"github.com/jooservices/ot-manager/internal/store"
+	"github.com/jooservices/ot-manager/internal/testkit"
+)
+
+func approved(name string, day float64, from, to int) store.Row {
+	return rowOf(jul, otCells(name, fileimport.Approved, day, from, to, ""))
+}
+
+func present(code string, day float64, from, to int) store.Row {
+	return rowOf(jul, attCells(code, day, from, to))
+}
+
+func TestPresenceThatMatchesTheApprovedWindowIsEnough(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(17, 30), hm(19, 30)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 30), hm(19, 30)))
+	d := w.report(0).Details[0]
+	testkit.Eq(t, "note", d.Note, "Đủ giờ duyệt")
+	testkit.Eq(t, "extra", d.Extra, 0)
+}
+
+func TestLeavingBeforeTheApprovedEnd(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(17, 30), hm(20, 0)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(19, 0)))
+	d := w.report(0).Details[0]
+	testkit.Eq(t, "note", d.Note, "Thực tế ít hơn giờ duyệt")
+	testkit.Eq(t, "extra", d.Extra, 0)
+}
+
+func TestAWindowEndingInNormalHoursHasNoExtra(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(6, 0), hm(7, 0)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(6, 0), hm(10, 0)))
+	testkit.Eq(t, "extra", w.report(0).Details[0].Extra, 0)
+}
+
+func TestABreakBetweenApprovedWindowsIsNotExtra(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(17, 30), hm(19, 0)), approved("An", wed1Jul, hm(20, 0), hm(21, 0)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(21, 0)))
+	testkit.Eq(t, "extra of the first", w.report(0).Details[0].Extra, 0)
+}
+
+func TestAFarAwayNextWindowDoesNotHideTheExtraTime(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(17, 30), hm(18, 0)), approved("An", wed1Jul, hm(22, 0), hm(23, 0)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(23, 0)))
+	testkit.Eq(t, "extra of the first", w.report(0).Details[0].Extra, 240)
+}
+
+func TestPresenceWithoutARegistrationIsListed(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR002", "Bình", 20_000_000)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindAttendance,
+		present("BTR002", thu2Jul, hm(8, 0), hm(19, 30)),
+		present("BTR001", thu2Jul, hm(8, 0), hm(19, 30)),
+		present("BTR001", wed1Jul, hm(8, 0), hm(17, 0)),
+		present("BTR001", sat4Jul, hm(8, 0), hm(13, 30)),
+		present("BTR001", sun5Jul, hm(8, 0), hm(9, 30)))
+	r := w.report(0)
+	got := []string{}
+	for _, u := range r.Unregistered {
+		got = append(got, u.Day+" "+u.Code+" "+u.From+"-"+u.To)
+	}
+	want := []string{"2026-07-02 BTR001 08:00-19:30", "2026-07-02 BTR002 08:00-19:30", "2026-07-04 BTR001 08:00-13:30", "2026-07-05 BTR001 08:00-09:30"}
+	testkit.Eq(t, "listed", len(got), len(want))
+	for i := range want {
+		testkit.Eq(t, "row", got[i], want[i])
+	}
+	testkit.Eq(t, "minutes", r.Unregistered[0].Minutes, 150)
+	testkit.Eq(t, "quality", r.Quality.Unregistered, 4)
+	testkit.Eq(t, "saturday after noon", r.Unregistered[2].Minutes, 90)
+}
+
+func TestARegistrationCoversTheTimeItself(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", thu2Jul, hm(17, 0), hm(19, 30)))
+	w.load(store.KindAttendance, present("BTR001", thu2Jul, hm(8, 0), hm(19, 30)))
+	testkit.Eq(t, "listed", len(w.report(0).Unregistered), 0)
+}
+
+func TestSeveralRecordsOfADayAreCombined(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(17, 30), hm(19, 30)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(18, 30)), present("BTR001", wed1Jul, hm(18, 0), hm(20, 0)))
+	d := w.report(0).Details[0]
+	testkit.Eq(t, "presence", d.PresentFrom+"-"+d.PresentTo, "17:00-20:00")
+}
+
+func TestAHolidayHasNoNormalHours(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	testkit.NoError(t, w.st.SaveHoliday(ctx, store.Holiday{Day: "2026-07-02", Name: "Nghỉ", Src: "test"}))
+	w.load(store.KindAttendance, present("BTR001", thu2Jul, hm(9, 0), hm(11, 0)))
+	testkit.Eq(t, "minutes", w.report(0).Unregistered[0].Minutes, 120)
+}
+
+func TestFormerCodesAndFirstNameWin(t *testing.T) {
+	w := newWorld(t)
+	id := w.hire("BTR002", "An", 20_000_000)
+	other := w.hire("BTR003", "an", 20_000_000)
+	testkit.NoError(t, w.st.UpdateEmployee(ctx, store.Employee{ID: id, Code: "BTR002", Name: "An", DeptID: w.dept, Salary: 20_000_000, OldCodes: []string{"OLD001", ""}}))
+	testkit.NoError(t, w.st.UpdateEmployee(ctx, store.Employee{ID: other, Code: "BTR003", Name: "an", DeptID: w.dept, Salary: 20_000_000, OldCodes: []string{"OLD001"}}))
+	w.load(store.KindOvertime, approved("AN", wed1Jul, hm(17, 30), hm(19, 30)))
+	w.load(store.KindAttendance, present("OLD001", wed1Jul, hm(17, 0), hm(20, 0)))
+	d := w.report(0).Details[0]
+	testkit.Eq(t, "matched the first", [2]any{d.EmployeeID, d.Minutes}, [2]any{id, 120})
+}
+
+func TestAnOvernightRegistrationRunsIntoTheNextDay(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, approved("An", wed1Jul, hm(22, 0), hm(2, 0)))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(21, 0), hm(3, 0)))
+	d := w.report(0).Details[0]
+	testkit.Eq(t, "minutes", d.Minutes, 240)
+	testkit.Eq(t, "days of the segments", [2]string{d.Segments[0].Day, d.Segments[1].Day}, [2]string{"2026-07-01", "2026-07-02"})
+	testkit.Eq(t, "window", d.Start+"-"+d.End, "22:00-02:00")
+}
+
+func TestPresenceOfAnUnapprovedRegistrationIsNotShown(t *testing.T) {
+	w := newWorld(t)
+	w.hire("BTR001", "An", 20_000_000)
+	w.load(store.KindOvertime, rowOf(jul, otCells("An", "Chờ duyệt", wed1Jul, hm(17, 30), hm(19, 30), "")))
+	w.load(store.KindAttendance, present("BTR001", wed1Jul, hm(17, 0), hm(20, 0)))
+	d := w.report(0).Details[0]
+	testkit.Eq(t, "presence", d.PresentFrom+d.PresentTo, "")
+}

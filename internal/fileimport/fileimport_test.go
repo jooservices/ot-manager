@@ -27,15 +27,15 @@ func header(kind store.Kind) []any {
 // otRow builds one row of the OT list: name, status, date, start, end, created.
 func otRow(name, status string, date, start, end, created any) []any {
 	r := make([]any, 14)
-	r[otName], r[otStatus], r[otDate], r[otStart], r[otEnd], r[otCreated] = name, status, date, start, end, created
+	r[OTName], r[OTStatus], r[OTDate], r[OTStart], r[OTEnd], r[OTCreated] = name, status, date, start, end, created
 	return r
 }
 
-func good(name string, date float64) []any { return otRow(name, approved, date, 0.75, 0.875, nil) }
+func good(name string, date float64) []any { return otRow(name, Approved, date, 0.75, 0.875, nil) }
 
 func attRow(code string, date, in, out any) []any {
 	r := make([]any, 54)
-	r[attCode], r[attDate], r[attIn], r[attOut] = code, date, in, out
+	r[AttCode], r[AttDate], r[AttIn], r[AttOut] = code, date, in, out
 	return r
 }
 
@@ -101,7 +101,7 @@ func TestOvertimeValidRowsKeepTheirMonth(t *testing.T) {
 }
 
 func TestOvertimeRowErrors(t *testing.T) {
-	r := overtime(otRow("", approved, "x", 1.0, -0.1, nil))
+	r := overtime(otRow("", Approved, "x", 1.0, -0.1, nil))
 	for _, want := range []string{"Dòng 2: thiếu Họ và Tên.", "Dòng 2: Ngày đăng ký không hợp lệ.", "Dòng 2: giờ Bắt đầu không hợp lệ.", "Dòng 2: giờ Kết thúc không hợp lệ."} {
 		contains(t, r.Errors, want)
 	}
@@ -110,7 +110,7 @@ func TestOvertimeRowErrors(t *testing.T) {
 
 func TestOvertimeWarnings(t *testing.T) {
 	late := otRow("Đặng Thu Hoa", "Chờ duyệt", 46204.0, 0.75, 0.875, 46210.5)
-	early := otRow("Người Lạ", approved, 46204.0, 0.75, 0.875, 46204.2)
+	early := otRow("Người Lạ", Approved, 46204.0, 0.75, 0.875, 46204.2)
 	r := overtime(late, early)
 	testkit.Eq(t, "errors", len(r.Errors), 0)
 	contains(t, r.Warnings, "Dòng 2: trạng thái “Chờ duyệt”, không phải Đã duyệt.")
@@ -119,10 +119,10 @@ func TestOvertimeWarnings(t *testing.T) {
 }
 
 func TestOvertimeOverlapsAreWarned(t *testing.T) {
-	a := otRow("Đặng Thu Hoa", approved, 46204.0, 0.75, 0.875, nil)
-	b := otRow("ĐẶNG THU HOA", approved, 46204.0, 0.8, 0.9, nil)
-	overnight := otRow("Trần Minh Duy", approved, 46204.0, 0.9, 0.1, nil)
-	next := otRow("Trần Minh Duy", approved, 46205.0, 0.05, 0.2, nil)
+	a := otRow("Đặng Thu Hoa", Approved, 46204.0, 0.75, 0.875, nil)
+	b := otRow("ĐẶNG THU HOA", Approved, 46204.0, 0.8, 0.9, nil)
+	overnight := otRow("Trần Minh Duy", Approved, 46204.0, 0.9, 0.1, nil)
+	next := otRow("Trần Minh Duy", Approved, 46205.0, 0.05, 0.2, nil)
 	r := overtime(b, a, overnight, next)
 	contains(t, r.Warnings, "Dòng 2: đăng ký của ĐẶNG THU HOA trùng giờ với dòng 3 (")
 	contains(t, r.Warnings, "Dòng 5: đăng ký của Trần Minh Duy trùng giờ với dòng 4 (")
@@ -135,7 +135,7 @@ func TestOvertimeWithoutRows(t *testing.T) {
 }
 
 func TestOvertimeRowWithMissingFieldsIsNotAnOverlapCandidate(t *testing.T) {
-	r := overtime(otRow("Đặng Thu Hoa", approved, nil, 0.75, 0.875, 46210.5))
+	r := overtime(otRow("Đặng Thu Hoa", Approved, nil, 0.75, 0.875, 46210.5))
 	testkit.Eq(t, "warnings", len(r.Warnings), 0)
 	contains(t, r.Errors, "Ngày đăng ký không hợp lệ.")
 }
@@ -154,7 +154,7 @@ func TestAttendanceRowsAndGroups(t *testing.T) {
 	contains(t, r.Errors, "Dòng 7: thiếu Mã NV.")
 	testkit.Eq(t, "groups", strings.Join(r.Groups, "|"), "BẢO TRÌ|KHO VẬN")
 	testkit.Eq(t, "cells with the group", len(r.Rows[0].Cells), 55)
-	testkit.Eq(t, "group name", r.Rows[0].Cells[attGroup], any("BẢO TRÌ"))
+	testkit.Eq(t, "group name", r.Rows[0].Cells[AttGroup], any("BẢO TRÌ"))
 	testkit.Eq(t, "month", r.Rows[2].Month, 202608)
 	contains(t, r.Warnings, "1 Mã NV không có trong Nhân sự: KHO001.")
 }
@@ -224,7 +224,7 @@ func TestSeparateRegistrationsDoNotOverlap(t *testing.T) {
 }
 
 func TestRegistrationWithoutAnEndIsReportedOnce(t *testing.T) {
-	r := overtime(otRow("Đặng Thu Hoa", approved, 46204.0, 0.75, "x", nil), otRow("Đặng Thu Hoa", approved, 46204.0, "y", 0.8, nil))
+	r := overtime(otRow("Đặng Thu Hoa", Approved, 46204.0, 0.75, "x", nil), otRow("Đặng Thu Hoa", Approved, 46204.0, "y", 0.8, nil))
 	testkit.Eq(t, "errors", len(r.Errors), 2)
 	testkit.Eq(t, "warnings", len(r.Warnings), 0)
 }

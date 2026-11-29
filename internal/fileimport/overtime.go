@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	otName, otStatus, otDate, otStart, otEnd, otCreated = 1, 2, 4, 5, 6, 11
-	approved                                            = "Đã duyệt"
+	OTName, OTStatus, OTDate, OTStart, OTEnd, OTCreated = 1, 2, 4, 5, 6, 11
+	Approved                                            = "Đã duyệt"
 )
 
 // span is one registration on a time line counted in minutes, to find registrations that overlap.
@@ -32,21 +32,21 @@ type otScan struct {
 }
 
 func (s *otScan) row(line int, row []any) {
-	name := text(row[otName])
+	name := text(row[OTName])
 	if name == "" {
 		s.errorf("Dòng %d: thiếu Họ và Tên.", line)
 	}
-	if !validDate(row[otDate]) {
+	if !validDate(row[OTDate]) {
 		s.errorf("Dòng %d: Ngày đăng ký không hợp lệ.", line)
 	}
-	if !validDayTime(row[otStart]) {
+	if !validDayTime(row[OTStart]) {
 		s.errorf("Dòng %d: giờ Bắt đầu không hợp lệ.", line)
 	}
-	if !validDayTime(row[otEnd]) {
+	if !validDayTime(row[OTEnd]) {
 		s.errorf("Dòng %d: giờ Kết thúc không hợp lệ.", line)
 	}
-	if text(row[otStatus]) != approved {
-		s.warnf("Dòng %d: trạng thái “%s”, không phải Đã duyệt.", line, text(row[otStatus]))
+	if text(row[OTStatus]) != Approved {
+		s.warnf("Dòng %d: trạng thái “%s”, không phải Đã duyệt.", line, text(row[OTStatus]))
 	}
 	s.person(line, name, row)
 }
@@ -59,8 +59,8 @@ func (s *otScan) person(line int, name string, row []any) {
 	if !s.directory.Names[textfold.Fold(name)] {
 		s.unknown.add(name)
 	}
-	day, dayOK := number(row[otDate])
-	if created, ok := number(row[otCreated]); ok && dayOK && math.Floor(created) > day {
+	day, dayOK := number(row[OTDate])
+	if created, ok := number(row[OTCreated]); ok && dayOK && math.Floor(created) > day {
 		s.late++
 	}
 	if sp, ok := makeSpan(line, name, row); ok {
@@ -73,9 +73,9 @@ func (s *otScan) person(line int, name string, row []any) {
 }
 
 func makeSpan(line int, name string, row []any) (span, bool) {
-	day, ok1 := number(row[otDate])
-	from, ok2 := number(row[otStart])
-	to, ok3 := number(row[otEnd])
+	day, ok1 := number(row[OTDate])
+	from, ok2 := number(row[OTStart])
+	to, ok3 := number(row[OTEnd])
 	if !ok1 || !ok2 || !ok3 {
 		return span{}, false
 	}
@@ -123,7 +123,7 @@ func scanOvertime(rows [][]any, dir Directory) Report {
 		}
 		row := normalize(raw, len(otColumns))
 		s.row(i+2, row)
-		out = append(out, Row{Month: dayMonth(row[otDate]), Cells: row})
+		out = append(out, Row{Month: dayMonth(row[OTDate]), Cells: row})
 	}
 	s.overlaps()
 	s.summary()

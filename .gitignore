@@ -2,12 +2,19 @@
 .env.*
 !.env.example
 .tmp/
-dist/
 node_modules/
-web/dist/
 *.db
 *.db-wal
 *.db-shm
 *.log
 .DS_Store
 coverage.out
+
+# Built user interface (the release build creates it; the placeholder keeps the embed valid)
+internal/web/dist/*
+!internal/web/dist/.placeholder
+web/dist/
+web/node_modules/
+web/coverage/
+web/test-results/
+web/playwright-report/

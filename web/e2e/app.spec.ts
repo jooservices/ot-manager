@@ -396,7 +396,7 @@ test("overtime without clocking waits for approval, is paid once ticked, logged,
 
 test("a question is asked now and then and the application is used again only after the right answer", async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("ot-manager:quiz-minutes", "0.02"));
-  const right: Record<string, string> = { "NQC là gì ?": "Nam Quốc Cang", "730 là gì ?": "7h30m", "Nếu lễ tân gọi bạn sẽ làm gì": "Nha sĩ yêu cầu làm cho xong", "HTNT là gì": "Hủ tiếu Nguyễn Trải" };
+  const right: Record<string, string> = { "NQC là gì ?": "1 Nam Quốc Cang", "730 là gì ?": "7h30m", "Nếu lễ tân gọi bạn sẽ làm gì": "Nha sĩ yêu cầu làm cho xong", "HTNT là gì": "Hủ tiếu Nguyễn Trải" };
   await page.goto("/");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible({ timeout: 10_000 });

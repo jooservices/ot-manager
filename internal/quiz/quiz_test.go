@@ -31,17 +31,18 @@ func (fixed) Perm(n int) []int {
 }
 
 var two = []store.Quiz{
-	{ID: 1, Text: "Một", Options: []string{"a", "b", "c"}, Answer: "a"},
-	{ID: 2, Text: "Hai", Options: []string{"x", "y"}, Answer: "y"},
+	{ID: 1, Text: "Một", Wrong: []string{"b", "c", "d", "e"}, Answer: "a"},
+	{ID: 2, Text: "Hai", Wrong: []string{"x"}, Answer: "y"},
 }
 
 func TestAQuestionIsDrawnWithShuffledChoicesAndNoAnswer(t *testing.T) {
 	s := New(source{list: two}).WithRandom(fixed{})
 	q, ok, err := s.Next(ctx, 0)
 	testkit.NoError(t, err)
-	testkit.Eq(t, "drawn", [3]any{ok, q.ID, q.Options[0]}, [3]any{true, int64(1), "c"})
+	testkit.Eq(t, "drawn: the right answer and two wrong ones, in a drawn order", [4]any{ok, q.ID, len(q.Options), q.Options[0]}, [4]any{true, int64(1), 3, "d"})
+	testkit.Eq(t, "which ones", q.Options[0]+q.Options[1]+q.Options[2], "dea")
 	q, _, _ = s.Next(ctx, 1)
-	testkit.Eq(t, "another one than the last", q.ID, int64(2))
+	testkit.Eq(t, "another one than the last, with fewer wrong answers to draw from", [2]any{q.ID, len(q.Options)}, [2]any{int64(2), 2})
 	one := New(source{list: two[:1]}).WithRandom(fixed{})
 	q, _, _ = one.Next(ctx, 1)
 	testkit.Eq(t, "the only one is asked again", q.ID, int64(1))

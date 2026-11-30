@@ -88,10 +88,10 @@ type OtRow struct {
 }
 
 type QuizQuestion struct {
-	ID      int64
-	Text    string
-	Options string
-	Answer  string
+	ID     int64
+	Text   string
+	Wrong  string
+	Answer string
 }
 
 type Setting struct {

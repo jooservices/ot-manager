@@ -201,4 +201,4 @@ ON CONFLICT (row_id) DO UPDATE SET span = excluded.span, at = excluded.at;
 DELETE FROM ot_approvals WHERE row_id = ?;
 
 -- name: ListQuiz :many
-SELECT id, text, options, answer FROM quiz_questions ORDER BY id;
+SELECT id, text, wrong, answer FROM quiz_questions ORDER BY id;

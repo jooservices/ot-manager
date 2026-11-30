@@ -995,7 +995,7 @@ func (q *Queries) ListOtRowsByMonth(ctx context.Context, month int64) ([]OtRow, 
 }
 
 const listQuiz = `-- name: ListQuiz :many
-SELECT id, text, options, answer FROM quiz_questions ORDER BY id
+SELECT id, text, wrong, answer FROM quiz_questions ORDER BY id
 `
 
 func (q *Queries) ListQuiz(ctx context.Context) ([]QuizQuestion, error) {
@@ -1010,7 +1010,7 @@ func (q *Queries) ListQuiz(ctx context.Context) ([]QuizQuestion, error) {
 		if err := rows.Scan(
 			&i.ID,
 			&i.Text,
-			&i.Options,
+			&i.Wrong,
 			&i.Answer,
 		); err != nil {
 			return nil, err

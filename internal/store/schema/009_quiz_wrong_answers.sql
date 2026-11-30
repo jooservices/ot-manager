@@ -1,0 +1,7 @@
+-- Each question keeps its right answer and a pool of wrong ones; three choices are shown, the right one and two drawn from the pool.
+ALTER TABLE quiz_questions RENAME COLUMN options TO wrong;
+
+UPDATE quiz_questions SET answer = '1 Nam Quốc Cang', wrong = '["Nhà quảng cáo", "Network Queuing Client", "Ngân quỹ chung", "Nhóm quản chất", "National Quality Council", "Network Quality Check", "Nông quản canh", "Nhân quyền công dân", "Nhà quản chức", "Nam Quang Cảnh", "Ngân hàng Quốc Công"]' WHERE id = 1;
+UPDATE quiz_questions SET answer = '7h30m', wrong = '["Qualcomm Snapdragon 730", "Angel number", "Nokia Lumia 730", "Tuyến xe buýt số 730", "Mã vùng điện thoại 730", "AMD Athlon 730", "Chuyến bay VN730", "Mã số thuế 730", "Windows 7.30", "Số hiệu phòng 730", "Mã bưu điện 730"]' WHERE id = 2;
+UPDATE quiz_questions SET answer = 'Nha sĩ yêu cầu làm cho xong', wrong = '["Tắt máy", "Không làm gì cả", "Chạy ra khỏi phòng khám", "Hẹn lại tuần sau", "Chuyển cuộc gọi cho sếp", "Đi uống cà phê", "Nhờ đồng nghiệp làm thay", "Giả vờ không nghe", "Báo trưởng phòng rồi chờ", "Gọi lại hỏi ý kiến lễ tân", "Làm xong sau giờ nghỉ trưa"]' WHERE id = 3;
+UPDATE quiz_questions SET answer = 'Hủ tiếu Nguyễn Trải', wrong = '["Hình tượng nghệ thuật", "Hoàn trả nộp thừa", "Hệ thống nhắn tin", "Hội tụ nhân tài", "Hợp tác nghiệp vụ thuế", "Hóa đơn thu nợ tạm", "Hỗ trợ nhân thân", "Hệ thống nhận thức", "Hủ tiếu Nam Vang", "Hồ sơ thuế nội thành", "Hội thảo nghề nghiệp"]' WHERE id = 4;

@@ -61,12 +61,27 @@ func (s Service) Next(ctx context.Context, not int64) (Question, bool, error) {
 		pool = all
 	}
 	q := pool[s.rnd.IntN(len(pool))]
-	out := Question{ID: q.ID, Text: q.Text, Options: make([]string, len(q.Options))}
-	for i, at := range s.rnd.Perm(len(q.Options)) {
-		out.Options[i] = q.Options[at]
-	}
-	return out, true, nil
+	return Question{ID: q.ID, Text: q.Text, Options: s.choices(q)}, true, nil
 }
+
+// choices are the right answer and two wrong ones drawn from the pool, in an order drawn each time.
+func (s Service) choices(q store.Quiz) []string {
+	options := []string{q.Answer}
+	for _, at := range s.rnd.Perm(len(q.Wrong)) {
+		if len(options) == Choices {
+			break
+		}
+		options = append(options, q.Wrong[at])
+	}
+	out := make([]string, len(options))
+	for i, at := range s.rnd.Perm(len(options)) {
+		out[i] = options[at]
+	}
+	return out
+}
+
+// Choices is how many choices a question is shown with: the right answer and two wrong ones.
+const Choices = 3
 
 // Check says whether choice is the right answer of question id; an unknown question is never right.
 func (s Service) Check(ctx context.Context, id int64, choice string) (bool, error) {

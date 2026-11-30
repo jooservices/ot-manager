@@ -110,7 +110,8 @@ func shortTimeouts(t *testing.T) {
 
 func TestCheckPassesWhenEveryStepAnswers(t *testing.T) {
 	srv := fake(t, http.StatusNoContent)
-	run := func(_ context.Context, o Options) error { o.Ready(srv.URL); return nil }
+	// The application takes a moment to stop after it is ready; stopping at once would race with being ready.
+	run := func(_ context.Context, o Options) error { o.Ready(srv.URL); time.Sleep(30 * time.Millisecond); return nil }
 	testkit.NoError(t, Check(context.Background(), Options{Out: &bytes.Buffer{}}, run))
 }
 

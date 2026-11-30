@@ -20,6 +20,7 @@ export const boot = (patch: Partial<Bootstrap> = {}): Bootstrap => ({
   months: [202607, 202608],
   columns: { ot: OT_COLUMNS, bcc: BCC_COLUMNS },
   version: "test",
+  quiz: true,
   ...patch,
 });
 

@@ -59,7 +59,7 @@ func services(st *store.Store, o Options, stop, restart func()) httpapi.Config {
 	seed := logged.Seeded(func(ctx context.Context, part string) error { return sample.Seed(ctx, st, importer.New(st), part) })
 	return httpapi.Config{
 		Departments: directory.NewDepartments(logged), Employees: directory.NewEmployees(logged), Holidays: directory.NewHolidays(logged),
-		Rules: rules.New(logged), Importer: importer.New(logged), Calculation: calculation.New(st, rules.New(st)), Approver: logged, Quiz: quiz.New(st), Data: logged,
+		Rules: rules.New(logged), Importer: importer.New(logged), Calculation: calculation.New(st, rules.New(st)), Approver: logged, Quiz: quiz.New(st, logged), Data: logged,
 		Maintenance: maintenance.New(logged, directory.NewHolidays(st), seed),
 		Shutdown:    stop, Restart: restart, Updater: releases{o}, Web: o.Web, Version: o.Version,
 		Backups: func() (string, []backup.Info, error) {

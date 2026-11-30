@@ -15,6 +15,15 @@ type Source interface {
 	QuizQuestions(ctx context.Context) ([]store.Quiz, error)
 }
 
+// Key is the setting that tells whether questions are asked; there is nothing stored while they are.
+const Key = "quiz"
+
+// Settings keeps the setting that switches the questions off.
+type Settings interface {
+	Setting(ctx context.Context, key string) (string, bool, error)
+	PutSetting(ctx context.Context, key, value string) error
+}
+
 // Random draws numbers; tests replace it to get a known order.
 type Random interface {
 	IntN(n int) int
@@ -36,11 +45,12 @@ type Question struct {
 // Service draws questions and checks answers.
 type Service struct {
 	src Source
+	set Settings
 	rnd Random
 }
 
 // New returns a Service over a source of questions.
-func New(src Source) Service { return Service{src: src, rnd: system{}} }
+func New(src Source, set Settings) Service { return Service{src: src, set: set, rnd: system{}} }
 
 // WithRandom returns the service drawing with rnd.
 func (s Service) WithRandom(rnd Random) Service { s.rnd = rnd; return s }
@@ -95,4 +105,19 @@ func (s Service) Check(ctx context.Context, id int64, choice string) (bool, erro
 		}
 	}
 	return false, nil
+}
+
+// Enabled says whether questions are asked; they are, unless they were switched off.
+func (s Service) Enabled(ctx context.Context) (bool, error) {
+	value, found, err := s.set.Setting(ctx, Key)
+	return !found || value != "off", err
+}
+
+// SetEnabled switches the questions on or off.
+func (s Service) SetEnabled(ctx context.Context, on bool) error {
+	value := "on"
+	if !on {
+		value = "off"
+	}
+	return s.set.PutSetting(ctx, Key, value)
 }

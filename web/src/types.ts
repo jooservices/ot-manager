@@ -57,6 +57,8 @@ export interface Bootstrap {
   months: number[];
   columns: Record<FileKind, string[]>;
   version: string;
+  /** Whether questions are asked now and then; switched off from the "Dữ liệu" screen. */
+  quiz: boolean;
 }
 
 export type Cell = string | number | null;

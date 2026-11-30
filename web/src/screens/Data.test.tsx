@@ -23,6 +23,18 @@ describe("Data", () => {
     }
   });
 
+  it("switches the periodic question off and on from a faint setting, and says when saving fails", async () => {
+    const api = await open(undefined, { "PUT /api/quiz/enabled": {} });
+    const box = screen.getByRole("checkbox", { name: /hỏi vui mỗi 15 phút/ });
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    await waitFor(() => expect(api.bodies).toContainEqual({ enabled: false }));
+    vi.unstubAllGlobals();
+    stubApi({ "GET /api/state": { body: { empty: false, pristine: false } }, "PUT /api/quiz/enabled": { status: 500, body: { error: "Không lưu được." } } });
+    await userEvent.click(screen.getByRole("checkbox", { name: /hỏi vui mỗi 15 phút/ }));
+    expect(await screen.findByText("Không lưu được.")).toBeVisible();
+  });
+
   it("says why a piece of sample data could not be added", async () => {
     await open(undefined, { "POST /api/seed/employees": { status: 400, body: { error: "Hãy nạp phòng ban mẫu trước khi nạp nhân sự mẫu." } } });
     await userEvent.click(screen.getByRole("button", { name: "Nạp Nhân sự mẫu" }));

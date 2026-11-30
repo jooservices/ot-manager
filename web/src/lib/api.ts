@@ -78,6 +78,7 @@ export const api = {
   /** A question to ask, other than the one with id `not`; null when none is kept. */
   quiz: (not: number) => json<QuizQuestion | undefined>("GET", `/api/quiz?not=${not}`).then((q) => q ?? null),
   answer: (id: number, choice: string) => json<{ correct: boolean }>("POST", "/api/quiz", { id, choice }),
+  setQuiz: (enabled: boolean) => json<void>("PUT", "/api/quiz/enabled", { enabled }),
   approve: (rowId: number, approved: boolean) => json<void>("POST", "/api/approvals", { rowId, approved }),
   checkUpdate: () => json<UpdateInfo>("GET", "/api/update"),
   installUpdate: () => json<UpdateInfo>("POST", "/api/update"),

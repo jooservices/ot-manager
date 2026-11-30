@@ -247,3 +247,16 @@ func TestApprovalsAndTheirWithdrawalAreLogged(t *testing.T) {
 	testkit.Fails(t, "approve on a closed store", c.Approve(ctx, store.Approval{RowID: 1}, "x"))
 	testkit.Fails(t, "withdraw on a closed store", c.Withdraw(ctx, 1, "x"))
 }
+
+func TestSwitchingTheQuestionsOffAndOnIsLoggedAndOtherSettingsAreNot(t *testing.T) {
+	s := open(t)
+	testkit.NoError(t, s.PutSetting(ctx, "other", "x"))
+	_, n := last(t, s)
+	testkit.Eq(t, "a bookkeeping setting is not logged", n, 0)
+	testkit.NoError(t, s.PutSetting(ctx, "quiz", "off"))
+	e, _ := last(t, s)
+	testkit.Eq(t, "off", e.Summary, "Đổi câu hỏi định kỳ: tắt.")
+	testkit.NoError(t, s.PutSetting(ctx, "quiz", "on"))
+	e, n = last(t, s)
+	testkit.Eq(t, "on", [2]any{e.Summary, n}, [2]any{"Đổi câu hỏi định kỳ: bật.", 2})
+}

@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { useApp } from "../state/AppState";
 import type { QuizQuestion } from "../types";
 
 const KEY = "ot-manager:quiz-minutes";
@@ -26,13 +27,15 @@ export function Quiz({ children }: { children: ReactNode }) {
   const [question, setQuestion] = useState<QuizQuestion | null>(null);
   const [wrong, setWrong] = useState(false);
   const [schedule, setSchedule] = useState(0);
+  const on = useApp().boot?.quiz === true; // nothing is asked until the page knows it is wanted
 
   useEffect(() => {
+    if (!on) return;
     const timer = setTimeout(() => {
       api.quiz(0).then((q) => (q ? setQuestion(q) : setSchedule((n) => n + 1))).catch(() => setSchedule((n) => n + 1));
     }, nextDelay(minutes(), Math.random()));
     return () => clearTimeout(timer);
-  }, [schedule]);
+  }, [schedule, on]);
 
   const pick = useCallback(async (q: QuizQuestion, choice: string) => {
     let correct = false;
@@ -55,7 +58,7 @@ export function Quiz({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      {question && (
+      {on && question && (
         <div className="overlay gate">
           <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="quizT">
             <h3 id="quizT">{question.text}</h3>

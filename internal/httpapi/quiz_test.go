@@ -48,3 +48,25 @@ func TestNothingIsAskedWhenNoQuestionIsKept(t *testing.T) {
 	e.f.empty["quiz"] = true
 	testkit.Eq(t, "nothing", e.status("GET", "/api/quiz", nil), http.StatusNoContent)
 }
+
+func TestTheQuestionsCanBeSwitchedOffAndOn(t *testing.T) {
+	e := newEnv(t)
+	testkit.Eq(t, "on from the start", decode[bootstrap](t, e.call("GET", "/api/bootstrap", nil)).Quiz, true)
+	testkit.Eq(t, "off", e.status("PUT", "/api/quiz/enabled", enabledInput{Enabled: false}), http.StatusNoContent)
+	testkit.Eq(t, "the page is told", decode[bootstrap](t, e.call("GET", "/api/bootstrap", nil)).Quiz, false)
+	testkit.Eq(t, "and nothing is asked", e.status("GET", "/api/quiz", nil), http.StatusNoContent)
+	testkit.Eq(t, "on again", e.status("PUT", "/api/quiz/enabled", enabledInput{Enabled: true}), http.StatusNoContent)
+	testkit.Eq(t, "asked again", e.status("GET", "/api/quiz", nil), http.StatusOK)
+	testkit.Eq(t, "bad body", e.status("PUT", "/api/quiz/enabled", "x"), http.StatusBadRequest)
+}
+
+func TestAFailureToReadOrSaveTheSettingIsReported(t *testing.T) {
+	e := newEnv(t)
+	e.f.fail["putsetting"] = 1
+	testkit.Eq(t, "save", e.status("PUT", "/api/quiz/enabled", enabledInput{Enabled: false}), http.StatusInternalServerError)
+	e.f.fail["settings"] = 1
+	testkit.Eq(t, "read for the draw", e.status("GET", "/api/quiz", nil), http.StatusInternalServerError)
+	again := newEnv(t)
+	again.f.fail["settings"] = 2 // the rules are read first, then the setting of the questions
+	testkit.Eq(t, "read for the page", again.status("GET", "/api/bootstrap", nil), http.StatusInternalServerError)
+}

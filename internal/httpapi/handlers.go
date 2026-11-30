@@ -33,6 +33,7 @@ type bootstrap struct {
 	Months      []int                      `json:"months"`
 	Columns     map[string][]string        `json:"columns"`
 	Version     string                     `json:"version"`
+	Quiz        bool                       `json:"quiz"` // whether questions are asked now and then
 }
 
 func (a *api) bootstrap(r *http.Request) (any, error) {
@@ -51,6 +52,9 @@ func (a *api) bootstrap(r *http.Request) (any, error) {
 		return nil, err
 	}
 	if out.Rules, err = a.Rules.Get(ctx); err != nil {
+		return nil, err
+	}
+	if out.Quiz, err = a.Quiz.Enabled(ctx); err != nil {
 		return nil, err
 	}
 	if out.Months, err = a.Data.Months(ctx); err != nil {

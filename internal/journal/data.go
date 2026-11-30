@@ -4,16 +4,23 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jooservices/ot-manager/internal/quiz"
 	"github.com/jooservices/ot-manager/internal/store"
 )
 
 // PutSetting stores a setting; a change of the OT rules is logged, the bookkeeping settings are not.
 func (s Store) PutSetting(ctx context.Context, key, value string) error {
 	before, _, _ := s.Setting(ctx, key)
-	if err := s.Store.PutSetting(ctx, key, value); err != nil || key != rulesKey {
+	if err := s.Store.PutSetting(ctx, key, value); err != nil {
 		return err
 	}
-	return s.Note(ctx, Update, Rules, "Quy tắc OT", "Đổi quy tắc OT.", before, value)
+	switch key {
+	case rulesKey:
+		return s.Note(ctx, Update, Rules, "Quy tắc OT", "Đổi quy tắc OT.", before, value)
+	case quiz.Key:
+		return s.Note(ctx, Update, Data, "Câu hỏi định kỳ", "Đổi câu hỏi định kỳ: "+map[string]string{"on": "bật", "off": "tắt"}[value]+".", before, value)
+	}
+	return nil
 }
 
 // ReplaceFile stores a file in place of the previous one of its kind and logs the import.

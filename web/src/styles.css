@@ -392,3 +392,7 @@ tbody tr.approved td { background: color-mix(in srgb, var(--primary) 8%, var(--s
 /* ---- the question asked now and then ---- */
 .quizopts { display: grid; gap: var(--sp2); margin: var(--sp3) 0 0; }
 .quizopts .btn { justify-content: flex-start; text-align: left; white-space: normal; height: auto; min-height: var(--ctl-h); padding-block: var(--sp2); }
+
+/* a setting that is meant to be hard to see */
+.faintset { display: flex; align-items: center; gap: var(--sp2); width: max-content; margin: 0 0 var(--sp4); font-size: var(--fs-label); color: color-mix(in srgb, var(--muted) 38%, var(--bg)); cursor: pointer; }
+.faintset input { accent-color: color-mix(in srgb, var(--muted) 45%, var(--bg)); }

@@ -119,6 +119,13 @@ func (f faulty) QuizQuestions(c context.Context) ([]store.Quiz, error) {
 	return f.Store.QuizQuestions(c)
 }
 
+func (f faulty) PutSetting(c context.Context, key, value string) error {
+	if err := f.err("putsetting"); err != nil {
+		return err
+	}
+	return f.Store.PutSetting(c, key, value)
+}
+
 func (f faulty) Rows(c context.Context, k store.Kind, m int) ([]store.Row, error) {
 	if err := f.err("rows"); err != nil {
 		return nil, err
@@ -158,7 +165,7 @@ func newEnv(t *testing.T) *env {
 		Shutdown: func() { e.stopped.Store(true) },
 		Updater:  e.updater,
 		Approver: e.appr,
-		Quiz:     quiz.New(e.f),
+		Quiz:     quiz.New(e.f, e.f),
 		Restart:  func() { e.restarted.Store(true) },
 		Web:      fstest.MapFS{"index.html": {Data: []byte("<html>ok</html>")}},
 		Version:  "test",

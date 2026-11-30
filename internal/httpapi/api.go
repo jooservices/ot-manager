@@ -121,6 +121,7 @@ func (a *api) routes() map[string]route {
 		"POST /api/approvals":                  a.approval,
 		"GET /api/quiz":                        a.nextQuiz,
 		"POST /api/quiz":                       a.answerQuiz,
+		"PUT /api/quiz/enabled":                a.setQuiz,
 		"GET /api/update":                      a.checkUpdate,
 		"POST /api/update":                     a.installUpdate,
 	}

@@ -4,7 +4,7 @@ import { Head } from "../components/Table";
 import { Icon } from "../icons";
 import { api } from "../lib/api";
 import { timestampText } from "../lib/format";
-import { useApp } from "../state/AppState";
+import { useApp, useData } from "../state/AppState";
 import type { DataState, SeedPart } from "../types";
 
 const SEEDS: { part: SeedPart; title: string; text: string }[] = [
@@ -22,6 +22,7 @@ export function Data() {
   const [quit, setQuit] = useState<"ask" | "done" | null>(null);
   const restore = useRef<HTMLInputElement>(null);
   const { boot } = app;
+  const quiz = useData().quiz;
 
   const [auto, setAuto] = useState<{ dir: string; files: { name: string; size: number; at: string }[] } | null>(null);
   useEffect(() => { void api.backups().then(setAuto).catch(() => undefined); }, [boot]);
@@ -47,6 +48,10 @@ export function Data() {
     if (!file) return;
     const error = await app.run("Đang khôi phục dữ liệu…", async () => { await api.restore(await file.arrayBuffer()); await app.reload(); });
     app.say(error || "Đã khôi phục dữ liệu từ file sao lưu.");
+  };
+  const setQuiz = async (on: boolean) => {
+    const error = await app.run("Đang lưu…", async () => { await api.setQuiz(on); await app.reload(); });
+    if (error) app.say(error);
   };
   const stop = async () => {
     await api.shutdown().catch(() => undefined);
@@ -76,6 +81,10 @@ export function Data() {
           <button className="btn danger" type="button" disabled={state?.empty ?? true} onClick={() => void askReset()}><Icon name="refresh" />Đặt lại dữ liệu</button>
         </div>
       </section>
+      <label className="faintset">
+        <input type="checkbox" checked={quiz} onChange={(e) => void setQuiz(e.target.checked)} />
+        hỏi vui mỗi 15 phút
+      </label>
       <section className="card">
         <h3 className="ctitle">Sao lưu</h3>
         <div className="setrow">

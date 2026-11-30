@@ -373,6 +373,45 @@ test("a table can be searched, sorted and paged", async ({ page }) => {
   await expect(page.getByText("26–45 / 45")).toBeVisible();
 });
 
+test("overtime without clocking waits for approval, is paid once ticked, logged, and left out of the export until then", async ({ page, request }) => {
+  await reset(page);
+  await seed(page, "Phòng ban", "Nhân sự");
+  const columns = ((await (await request.get("/api/bootstrap")).json()) as { columns: { ot: string[] } }).columns.ot;
+  const row = columns.map(() => "") as (string | number)[];
+  row[1] = "Đặng Thu Hoa"; row[2] = "Đã duyệt"; row[3] = "BẢO TRÌ"; row[4] = 46328; row[5] = 18 / 24; row[6] = 21 / 24; row[7] = 180; row[14] = "x";
+  const sent = await request.post("/api/files/ot", { data: { name: "khong-cham-cong.xls", hash: "e2e-noclock", rows: [columns, row] }, headers: { Origin: "http://127.0.0.1:47950" } });
+  expect(sent.ok()).toBe(true);
+  await page.goto("/#tinh-ot-chi-tiet");
+  await page.reload(); // the file was added behind the page's back
+  const box = page.getByRole("checkbox", { name: /Duyệt OT không chấm công: Đặng Thu Hoa/ });
+  await expect(box).not.toBeChecked();
+  await expect(page.getByText("OT không chấm công: chờ duyệt")).toBeVisible();
+  await box.click();
+  await expect(page.getByText("Đã duyệt OT không chấm công của Đặng Thu Hoa.")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Duyệt OT không chấm công: Đặng Thu Hoa/ })).toBeChecked();
+  await expect(page.getByText("Gồm phần không chấm công đã duyệt")).toBeVisible();
+  await page.goto("/#nhat-ky");
+  await expect(page.getByText(/Duyệt OT không chấm công: Đặng Thu Hoa, 02\/11\/2026, 18:00–21:00/)).toBeVisible();
+});
+
+test("a question is asked now and then and the application is used again only after the right answer", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("ot-manager:quiz-minutes", "0.02"));
+  const right: Record<string, string> = { "NQC là gì ?": "Nam Quốc Cang", "730 là gì ?": "7h30m", "Nếu lễ tân gọi bạn sẽ làm gì": "Nha sĩ yêu cầu làm cho xong", "HTNT là gì": "Hủ tiếu Nguyễn Trải" };
+  await page.goto("/");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "Quản lý OT", level: 1 })).toBeVisible();
+  const asked = (await dialog.getByRole("heading").textContent()) as string;
+  const options = await dialog.getByRole("button").allTextContents();
+  expect(options).toHaveLength(3);
+  const wrong = options.find((o) => o !== right[asked]) as string;
+  await dialog.getByRole("button", { name: wrong, exact: true }).click();
+  await expect(page.getByText("Sai rồi. Chọn lại nè.")).toBeVisible();
+  const next = (await dialog.getByRole("heading").textContent()) as string;
+  await dialog.getByRole("button", { name: right[next] as string, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
 test("the application can be stopped from the page", async ({ page }) => {
   await page.goto("/#du-lieu");
   await page.getByRole("button", { name: "Thoát ứng dụng" }).click();

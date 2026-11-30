@@ -177,14 +177,85 @@ func TestAnHourRegisteredTwiceIsPaidOnce(t *testing.T) {
 	expect(t, "minutes of each registration", [2]int{got[0].Minutes, got[1].Minutes}, [2]int{120, 60})
 }
 
-func TestOvertimeWithoutClockingPaysTheRegisteredHours(t *testing.T) {
+func noClock(t *testing.T, approved bool) scenario {
+	t.Helper()
 	s := defaults(6000)
+	reg := approved1(t)
+	reg.NoClock, reg.NoClockApproved = true, approved
+	s.regs = []Registration{reg}
+	return s
+}
+
+func approved1(t *testing.T) Registration {
+	return approved(t, 1, "2026-11-04T17:00", "2026-11-04T19:00")
+}
+
+func TestOvertimeWithoutClockingWaitsForApprovalAndOnlyReportsMeanwhile(t *testing.T) {
+	s := noClock(t, false)
+	got := calc(t, s)[0]
+	expect(t, "nothing is paid", [3]any{got.Status, got.Minutes, got.Money}, [3]any{NoAttendance, 0, int64(0)})
+	expect(t, "what it would add", [3]int{got.UnclockedMinutes, len(got.Unclocked), int(got.UnclockedMoney)}, [3]int{120, 1, 120 * 100 * 1.5 / 1})
+	s.regs[0].NoClockApproved = true
+	got = calc(t, s)[0]
+	expect(t, "approved: paid in full", [3]any{got.Status, got.Minutes, got.UnclockedPaid}, [3]any{Paid, 120, true})
+	expect(t, "once approved it is still reported, as what it adds", [2]int{got.UnclockedMinutes, int(got.UnclockedMoney)}, [2]int{120, 18000})
+}
+
+func TestOnlyTheUnclockedPartOfARegistrationIsPendingOrApproved(t *testing.T) {
+	s := noClock(t, false)
+	s.att = []Attendance{present(t, "2026-11-04T08:00", "2026-11-04T17:30")}
+	got := calc(t, s)[0]
+	expect(t, "the clocked part is paid, the rest waits", [3]int{got.Minutes, got.UnclockedMinutes, len(got.Unclocked)}, [3]int{30, 90, 1})
+	s.regs[0].NoClockApproved = true
+	got = calc(t, s)[0]
+	expect(t, "approved: the whole registration", [2]int{got.Minutes, int(got.Paid.Minutes())}, [2]int{120, 120})
+	s.att = []Attendance{present(t, "2026-11-04T17:30", "2026-11-04T18:30")}
+	got = calc(t, s)[0]
+	expect(t, "head and tail both approved", [2]int{got.Minutes, len(got.Unclocked)}, [2]int{120, 2})
+	s.regs[0].NoClockApproved = false
+	got = calc(t, s)[0]
+	expect(t, "head and tail pending", [3]int{got.Minutes, got.UnclockedMinutes, len(got.Unclocked)}, [3]int{60, 60, 2})
+}
+
+func TestAnUnapprovedUnclockedPartCountsAgainstTheCapsOnlyWhenApproved(t *testing.T) {
+	s := defaults(6000)
+	first := approved(t, 1, "2026-11-04T17:00", "2026-11-04T21:00")
+	second := approved(t, 2, "2026-11-04T21:00", "2026-11-04T22:00")
+	second.NoClock = true
+	s.regs = []Registration{first, second}
+	s.att = []Attendance{present(t, "2026-11-04T08:00", "2026-11-04T21:00")}
+	got := calc(t, s)
+	expect(t, "the first four hours are within the cap", [2]int{got[0].Minutes, got[0].Taxable}, [2]int{240, 0})
+	expect(t, "the unapproved hour would be over the cap", [2]int{got[1].UnclockedMinutes, got[1].UnclockedTaxable}, [2]int{60, 60})
+	s.regs[1].NoClockApproved = true
+	got = calc(t, s)
+	expect(t, "approved: the hour is taxable", [2]int{got[1].Minutes, got[1].Taxable}, [2]int{60, 60})
+}
+
+func TestACardOfAnotherWorkerDoesNotChangeThePending(t *testing.T) {
+	s := scenario{rules: fourHours(), workers: []Worker{{ID: 1, SunOff: true, Rate: 6000}, {ID: 2, SunOff: true, Rate: 6000}}}
 	reg := approved(t, 1, "2026-11-04T17:00", "2026-11-04T19:00")
 	reg.NoClock = true
-	s.regs = []Registration{reg}
+	other := Registration{ID: 2, WorkerID: 2, Start: at(t, "2026-11-04T17:00"), End: at(t, "2026-11-04T20:00"), Approved: true}
+	s.regs = []Registration{reg, other}
+	s.att = []Attendance{{WorkerID: 2, Start: at(t, "2026-11-04T08:00"), End: at(t, "2026-11-04T20:00")}}
 	got := calc(t, s)
-	expect(t, "no attendance at all", [2]any{got[0].Status, got[0].Minutes}, [2]any{Paid, 120})
-	s.att = []Attendance{present(t, "2026-11-04T08:00", "2026-11-04T17:30")}
-	got = calc(t, s)
-	expect(t, "attendance shorter than the registration", got[0].Minutes, 120)
+	expect(t, "pending of the first", [2]int{got[0].UnclockedMinutes, got[1].Minutes}, [2]int{120, 180})
+}
+
+func TestAFullyClockedRegistrationHasNothingPending(t *testing.T) {
+	s := noClock(t, false)
+	s.att = []Attendance{present(t, "2026-11-04T08:00", "2026-11-04T19:00")}
+	got := calc(t, s)[0]
+	expect(t, "all of it is paid and nothing waits", [3]int{got.Minutes, len(got.Unclocked), got.UnclockedMinutes}, [3]int{120, 0, 0})
+	s.regs[0].NoClockApproved = true
+	got = calc(t, s)[0]
+	expect(t, "approval adds nothing", [2]any{got.UnclockedPaid, got.Minutes}, [2]any{false, 120})
+}
+
+func TestOnlyTheHeadIsUnclockedWhenTheAttendanceRunsToTheEnd(t *testing.T) {
+	s := noClock(t, false)
+	s.att = []Attendance{present(t, "2026-11-04T18:00", "2026-11-04T19:30")}
+	got := calc(t, s)[0]
+	expect(t, "head only", [3]int{got.Minutes, got.UnclockedMinutes, len(got.Unclocked)}, [3]int{60, 60, 1})
 }

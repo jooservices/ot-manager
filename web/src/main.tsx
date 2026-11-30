@@ -12,13 +12,16 @@ import "@fontsource/roboto/vietnamese-500.css";
 import "@fontsource/roboto/vietnamese-700.css";
 import "./styles.css";
 import { Gate } from "./components/Gate";
+import { Quiz } from "./components/Quiz";
 import { AppProvider } from "./state/AppState";
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
     <Gate>
       <AppProvider>
-        <App />
+        <Quiz>
+          <App />
+        </Quiz>
       </AppProvider>
     </Gate>
   </StrictMode>,

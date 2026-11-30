@@ -127,3 +127,19 @@ func (s Store) Restore(ctx context.Context, data []byte) error {
 	}
 	return s.Note(ctx, Restore, Data, "Dữ liệu", "Khôi phục dữ liệu từ bản sao lưu.", nil, nil)
 }
+
+// Approve records the approval of the part without attendance of a registration and logs it.
+func (s Store) Approve(ctx context.Context, a store.Approval, text string) error {
+	if err := s.PutApproval(ctx, a); err != nil {
+		return err
+	}
+	return s.Note(ctx, Approve, Approval, fmt.Sprint(a.RowID), text, nil, a)
+}
+
+// Withdraw takes the approval of a registration back and logs it.
+func (s Store) Withdraw(ctx context.Context, rowID int64, text string) error {
+	if err := s.DeleteApproval(ctx, rowID); err != nil {
+		return err
+	}
+	return s.Note(ctx, Withdraw, Approval, fmt.Sprint(rowID), text, nil, nil)
+}

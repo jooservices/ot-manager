@@ -25,13 +25,14 @@ export const boot = (patch: Partial<Bootstrap> = {}): Bootstrap => ({
 
 export const summaryRow = (patch: Partial<SummaryRow> = {}): SummaryRow => ({
   employeeId: 1, code: "BTR001", name: "Đặng Thu Hoa", deptId: 1, deptName: "Phòng Bảo trì", hourly: 60_000, count: 1, minutes: 150, dayExcess: 30,
-  monthExcess: 0, yearExcess: 0, taxable: 30, money: 375_000, taxMoney: 75_000, yearToDate: 150, ...patch,
+  monthExcess: 0, yearExcess: 0, taxable: 30, money: 375_000, taxMoney: 75_000, yearToDate: 150, pendingMinutes: 0, pendingMoney: 0, ...patch,
 });
 
 export const detailRow = (patch: Partial<DetailRow> = {}): DetailRow => ({
   index: 0, employeeId: 1, code: "BTR001", name: "Đặng Thu Hoa", deptName: "Phòng Bảo trì", day: "2026-08-03", weekday: 1, start: "17:30", end: "20:00",
   presentFrom: "17:00", presentTo: "20:30", minutes: 150, types: ["ordinary"], dayExcess: 30, monthExcess: 0, yearExcess: 0, taxable: 30, money: 375_000, taxMoney: 75_000,
   status: "", note: "Đủ giờ duyệt", late: false, extra: 30,
+  rowId: 1, noClock: false, unclocked: [], unclockedAll: false, unclockedPaid: false, unclockedStale: false, unclockedMinutes: 0, unclockedMoney: 0, unclockedTaxMoney: 0,
   segments: [
     { day: "2026-08-03", band: 1, type: "ordinary", coef: 1.5, minutes: 120, dayExcess: 0, monthExcess: 0, yearExcess: 0, taxable: 0, money: 300_000, taxMoney: 0 },
     { day: "2026-08-03", band: 2, type: "ordinary", coef: 2.1, minutes: 30, dayExcess: 30, monthExcess: 0, yearExcess: 0, taxable: 30, money: 75_000, taxMoney: 75_000 },

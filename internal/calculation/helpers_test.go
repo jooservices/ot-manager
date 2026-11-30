@@ -80,6 +80,8 @@ func (w *world) report(month int) Report {
 	return testkit.Must(New(w.st, w.rules).Report(ctx, month)).At(w.t)
 }
 
+func (w *world) svc() Service { return New(w.st, w.rules) }
+
 func hm(h, m int) int { return h*60 + m }
 
 // fixedRules lets a test choose the caps.

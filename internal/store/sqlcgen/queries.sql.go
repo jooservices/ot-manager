@@ -72,6 +72,15 @@ func (q *Queries) CountOtRows(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const deleteApproval = `-- name: DeleteApproval :exec
+DELETE FROM ot_approvals WHERE row_id = ?
+`
+
+func (q *Queries) DeleteApproval(ctx context.Context, rowID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteApproval, rowID)
+	return err
+}
+
 const deleteAttendanceRowByID = `-- name: DeleteAttendanceRowByID :execrows
 DELETE FROM attendance_rows WHERE id = ?
 `
@@ -535,6 +544,33 @@ func (q *Queries) InsertOtRow(ctx context.Context, arg InsertOtRowParams) error 
 	return err
 }
 
+const listApprovals = `-- name: ListApprovals :many
+SELECT row_id, span, at FROM ot_approvals ORDER BY row_id
+`
+
+func (q *Queries) ListApprovals(ctx context.Context) ([]OtApproval, error) {
+	rows, err := q.db.QueryContext(ctx, listApprovals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OtApproval
+	for rows.Next() {
+		var i OtApproval
+		if err := rows.Scan(&i.RowID, &i.Span, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAttendanceBatches = `-- name: ListAttendanceBatches :many
 SELECT b.id, b.name, b.at, COUNT(r.id) AS row_count FROM import_batches b JOIN attendance_rows r ON r.batch_id = b.id WHERE b.kind = 'bcc' GROUP BY b.id ORDER BY b.id
 `
@@ -958,6 +994,38 @@ func (q *Queries) ListOtRowsByMonth(ctx context.Context, month int64) ([]OtRow, 
 	return items, nil
 }
 
+const listQuiz = `-- name: ListQuiz :many
+SELECT id, text, options, answer FROM quiz_questions ORDER BY id
+`
+
+func (q *Queries) ListQuiz(ctx context.Context) ([]QuizQuestion, error) {
+	rows, err := q.db.QueryContext(ctx, listQuiz)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QuizQuestion
+	for rows.Next() {
+		var i QuizQuestion
+		if err := rows.Scan(
+			&i.ID,
+			&i.Text,
+			&i.Options,
+			&i.Answer,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextDepartmentSeq = `-- name: NextDepartmentSeq :one
 UPDATE departments SET seq = seq + 1 WHERE id = ? RETURNING seq
 `
@@ -967,6 +1035,22 @@ func (q *Queries) NextDepartmentSeq(ctx context.Context, id int64) (int64, error
 	var seq int64
 	err := row.Scan(&seq)
 	return seq, err
+}
+
+const putApproval = `-- name: PutApproval :exec
+INSERT INTO ot_approvals (row_id, span, at) VALUES (?, ?, ?)
+ON CONFLICT (row_id) DO UPDATE SET span = excluded.span, at = excluded.at
+`
+
+type PutApprovalParams struct {
+	RowID int64
+	Span  string
+	At    string
+}
+
+func (q *Queries) PutApproval(ctx context.Context, arg PutApprovalParams) error {
+	_, err := q.db.ExecContext(ctx, putApproval, arg.RowID, arg.Span, arg.At)
+	return err
 }
 
 const putFile = `-- name: PutFile :exec

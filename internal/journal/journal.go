@@ -15,14 +15,16 @@ import (
 
 // Actions and entities as stored in the log; the screens give them their Vietnamese names.
 const (
-	Create  = "create"
-	Update  = "update"
-	Delete  = "delete"
-	Import  = "import"
-	Reset   = "reset"
-	Seed    = "seed"
-	Backup  = "backup"
-	Restore = "restore"
+	Create   = "create"
+	Update   = "update"
+	Delete   = "delete"
+	Import   = "import"
+	Reset    = "reset"
+	Seed     = "seed"
+	Backup   = "backup"
+	Restore  = "restore"
+	Approve  = "approve"
+	Withdraw = "withdraw"
 
 	Employee   = "employee"
 	Department = "department"
@@ -31,6 +33,7 @@ const (
 	Overtime   = "ot"
 	Attendance = "bcc"
 	Data       = "data"
+	Approval   = "approval"
 )
 
 const rulesKey = "rules"

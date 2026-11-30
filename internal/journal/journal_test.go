@@ -232,3 +232,18 @@ func TestAnImportThatAddsNothingSaysSo(t *testing.T) {
 	e, _ := last(t, s)
 	testkit.Eq(t, "nothing new", e.Summary, "Nhập file Chấm công “a.xls”: mọi dòng đã có, không thêm dòng nào.")
 }
+
+func TestApprovalsAndTheirWithdrawalAreLogged(t *testing.T) {
+	s := open(t)
+	testkit.NoError(t, s.Approve(ctx, store.Approval{RowID: 4, Span: "1-2", At: "t"}, "Duyệt OT không chấm công: An."))
+	e, n := last(t, s)
+	testkit.Eq(t, "approved", [3]any{e.Action, e.Entity, n}, [3]any{Approve, Approval, 1})
+	testkit.Eq(t, "recorded", len(testkit.Must(s.Approvals(ctx)).At(t)), 1)
+	testkit.NoError(t, s.Withdraw(ctx, 4, "Bỏ duyệt OT không chấm công: An."))
+	e, n = last(t, s)
+	testkit.Eq(t, "withdrawn", [3]any{e.Action, e.Summary, n}, [3]any{Withdraw, "Bỏ duyệt OT không chấm công: An.", 2})
+	testkit.Eq(t, "gone", len(testkit.Must(s.Approvals(ctx)).At(t)), 0)
+	c := closed(t)
+	testkit.Fails(t, "approve on a closed store", c.Approve(ctx, store.Approval{RowID: 1}, "x"))
+	testkit.Fails(t, "withdraw on a closed store", c.Withdraw(ctx, 1, "x"))
+}

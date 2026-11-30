@@ -124,7 +124,7 @@ func affected(n int64, err error) error {
 
 // Reset removes every person, department, holiday, setting and imported file.
 func (s *Store) Reset(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM ot_rows; DELETE FROM attendance_rows; DELETE FROM files; DELETE FROM import_batches; DELETE FROM import_hashes;
+	_, err := s.db.ExecContext(ctx, `DELETE FROM ot_rows; DELETE FROM ot_approvals; DELETE FROM attendance_rows; DELETE FROM files; DELETE FROM import_batches; DELETE FROM import_hashes;
 DELETE FROM employees; DELETE FROM departments; DELETE FROM holidays; DELETE FROM settings;
 DELETE FROM sqlite_sequence;`)
 	return err

@@ -130,6 +130,8 @@ export interface SummaryRow {
   money: number;
   taxMoney: number;
   yearToDate: number;
+  pendingMinutes: number;
+  pendingMoney: number;
 }
 export interface SegmentRow {
   day: string;
@@ -169,6 +171,22 @@ export interface DetailRow {
   late: boolean;
   extra: number;
   segments: SegmentRow[];
+  /** The row of the OT file, which an approval is recorded against. */
+  rowId: number;
+  /** Overtime worked without clocking: the part with no attendance waits for approval and is paid only once approved. */
+  noClock: boolean;
+  unclocked: UnclockedPart[];
+  unclockedAll: boolean;
+  unclockedPaid: boolean;
+  unclockedStale: boolean;
+  unclockedMinutes: number;
+  unclockedMoney: number;
+  unclockedTaxMoney: number;
+}
+export interface UnclockedPart {
+  start: string;
+  end: string;
+  minutes: number;
 }
 export interface UnregisteredRow {
   code: string;
@@ -204,6 +222,13 @@ export type SeedPart = "departments" | "employees" | "ot" | "bcc";
 export interface DataState {
   empty: boolean;
   pristine: boolean;
+}
+
+/** A question the person must answer now and then, with its choices. */
+export interface QuizQuestion {
+  id: number;
+  text: string;
+  options: string[];
 }
 
 /** Which version runs, which is the newest published one, and where its notes are. */

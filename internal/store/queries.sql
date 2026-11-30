@@ -189,3 +189,16 @@ SELECT DISTINCT month FROM ot_rows ORDER BY month;
 
 -- name: ListAttendanceMonths :many
 SELECT DISTINCT month FROM attendance_rows ORDER BY month;
+
+-- name: ListApprovals :many
+SELECT row_id, span, at FROM ot_approvals ORDER BY row_id;
+
+-- name: PutApproval :exec
+INSERT INTO ot_approvals (row_id, span, at) VALUES (?, ?, ?)
+ON CONFLICT (row_id) DO UPDATE SET span = excluded.span, at = excluded.at;
+
+-- name: DeleteApproval :exec
+DELETE FROM ot_approvals WHERE row_id = ?;
+
+-- name: ListQuiz :many
+SELECT id, text, options, answer FROM quiz_questions ORDER BY id;

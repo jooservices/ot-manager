@@ -2,6 +2,13 @@
 
 All notable changes to OT Manager are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Overtime marked "OT không chấm công" is no longer paid on its own: the part of the registration that has no attendance waits for approval. It is shown under its registration (or with a box on the registration itself when none of it was clocked); ticking the box adds it to what is paid, with the usual caps and tax, and unticking takes it out. Every approval and withdrawal is written to the activity log. The Excel export carries only what is approved.
+- A question asked about every 15 minutes while the application is open; the application is used again only after the right answer. The questions and their answers are kept in the database.
+- Time and date-time boxes with a picker and validation (25:00 is refused), keyboard shortcuts (Alt+1…9, /, Alt+T, ?, Ctrl/⌘+Enter), tables in dialogs with consistent spacing, and a printed pay sheet with 16 mm margins.
+
 ## [0.2.0] - 2026-11-30
 
 The first version with updates from GitHub: a 0.1.0 installation can update itself to this one without losing its data.

@@ -459,6 +459,7 @@ func (a *api) export(r *http.Request) (any, error) {
 	if report.Month == 0 {
 		return nil, directory.ValidationError("Chưa có dữ liệu để xuất.")
 	}
+	report = report.Approved()
 	settings, err := a.Rules.Get(r.Context())
 	if err != nil {
 		return nil, err

@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "../icons";
 import { csvOf, saveText } from "../lib/csv";
 import { DateField } from "./DateField";
@@ -47,11 +47,13 @@ export interface TableProps<R> {
   onDeleteSelected?: () => void;
   /** A note shown at the left of the footer, next to the page size. */
   legend?: ReactNode;
+  /** A row of its own shown under a row of the table, across all its columns; nothing is shown when it returns null. */
+  under?: (row: R) => ReactNode;
 }
 
 /** One table for the whole application: search, filter row, column chooser, sort, totals, paging. */
 export function Table<R>(props: TableProps<R>) {
-  const { id, label, cols, rows, rowKey, text, filters = [], pin = 0, pinW = [56, 96], chooser, hidden = [], toolbar, rowClass, select, onRowClick, exportName, onDeleteSelected, legend } = props;
+  const { id, label, cols, rows, rowKey, text, filters = [], pin = 0, pinW = [56, 96], chooser, hidden = [], toolbar, rowClass, select, onRowClick, exportName, onDeleteSelected, legend, under } = props;
   const state = tableState(id);
   const [, redraw] = useState(0);
   const update = (patch: Partial<typeof state>) => {
@@ -200,8 +202,8 @@ export function Table<R>(props: TableProps<R>) {
           </thead>
           <tbody>
             {shown.map((r, n) => (
+              <Fragment key={rowKey(r)}>
               <tr
-                key={rowKey(r)}
                 className={cls(rowClass?.(r), onRowClick && "click") || undefined}
                 tabIndex={onRowClick ? 0 : undefined}
                 onClick={onRowClick && ((e) => { if (!isControl(e.target)) onRowClick(r); })}
@@ -223,6 +225,8 @@ export function Table<R>(props: TableProps<R>) {
                   );
                 })}
               </tr>
+              {under?.(r) && <tr className="subrow"><td colSpan={visible.length}>{under(r)}</td></tr>}
+              </Fragment>
             ))}
           </tbody>
           {hasTotals && (

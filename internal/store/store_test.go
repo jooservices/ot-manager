@@ -237,3 +237,19 @@ func TestTheActivityLogFailsOnAClosedStore(t *testing.T) {
 	_, err := s.LogEntries(ctx, 1)
 	testkit.Fails(t, "entries", err)
 }
+
+func TestApprovalsAreRecordedReplacedAndWithdrawn(t *testing.T) {
+	s := newStore(t)
+	testkit.NoError(t, s.PutApproval(ctx, Approval{RowID: 7, Span: "1-2", At: "t1"}))
+	testkit.NoError(t, s.PutApproval(ctx, Approval{RowID: 7, Span: "1-3", At: "t2"}))
+	testkit.NoError(t, s.PutApproval(ctx, Approval{RowID: 9, Span: "5-6", At: "t3"}))
+	got := testkit.Must(s.Approvals(ctx)).At(t)
+	testkit.Eq(t, "two rows, the first replaced", [3]string{got[0].Span, got[0].At, got[1].Span}, [3]string{"1-3", "t2", "5-6"})
+	testkit.NoError(t, s.DeleteApproval(ctx, 7))
+	testkit.Eq(t, "one left", len(testkit.Must(s.Approvals(ctx)).At(t)), 1)
+	testkit.NoError(t, s.Reset(ctx))
+	testkit.Eq(t, "reset clears them", len(testkit.Must(s.Approvals(ctx)).At(t)), 0)
+	testkit.NoError(t, s.Close())
+	_, err := s.Approvals(ctx)
+	testkit.Fails(t, "closed", err)
+}

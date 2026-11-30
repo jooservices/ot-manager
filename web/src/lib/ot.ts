@@ -38,11 +38,15 @@ export function payLines(rows: DetailRow[]): PayLine[] {
 /** How much attention a row of the calculation needs: "bad" is wrong figures, "warn" is figures to look at again. */
 export type Flag = "bad" | "warn" | "";
 
+/** The note of a registration whose part without attendance was approved. */
+export const APPROVED_NOTE = "Gồm phần không chấm công đã duyệt";
+
 /** A registration whose figures are wrong (nobody matches it, or hours without money) or worth another look. */
 export function detailFlag(r: DetailRow): Flag {
   if (r.employeeId === 0 || (r.minutes > 0 && r.money === 0)) return "bad";
   const excess = r.dayExcess > 0 || r.monthExcess > 0 || r.yearExcess > 0;
-  return r.late || r.minutes === 0 || r.extra > 0 || r.note !== "Đủ giờ duyệt" || excess ? "warn" : "";
+  const fine = r.note === "Đủ giờ duyệt" || (r.unclockedPaid && r.note === APPROVED_NOTE);
+  return r.late || r.minutes === 0 || r.extra > 0 || !fine || excess ? "warn" : "";
 }
 
 /** A person whose pay cannot be right (hours but no hourly pay) or who is close to or over a cap. */

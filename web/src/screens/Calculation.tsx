@@ -15,6 +15,7 @@ import { CalcTabs } from "./CalcTabs";
 import { DepartmentOt } from "./DepartmentOt";
 import { Kpis } from "./Kpis";
 import { PersonOt } from "./PersonOt";
+import { ApproveBox, UnclockedRow } from "./Approval";
 
 const muted = (text: string, zero: boolean) => (zero ? <span className="muted">{text}</span> : text);
 const hoursCell = (m: number) => muted(hoursText(m), m === 0);
@@ -51,6 +52,10 @@ const baseSummaryCols: Col<SummaryRow>[] = [
   hours("Giờ chịu thuế", (r: SummaryRow) => r.taxable, "Giờ vượt ít nhất một mốc; một giờ vượt nhiều mốc chỉ tính một lần"),
   money("Tiền OT (đ)", (r: SummaryRow) => r.money),
   money("Tiền OT chịu thuế (đ)", (r: SummaryRow) => r.taxMoney),
+  {
+    label: "Chờ duyệt", tip: "OT không chấm công chưa được duyệt: chưa nằm trong các số trên, chỉ để xem", cls: "num", sort: (r) => r.pendingMinutes,
+    cell: (r) => (r.pendingMinutes ? <span className="chip wait">{hoursText(r.pendingMinutes)} giờ · {moneyText(r.pendingMoney)} đ</span> : <span className="muted">—</span>),
+  },
   { label: "OT lũy kế năm (giờ)", tip: "Cộng dồn từ dữ liệu đã nạp đến hết tháng đang xem", cls: "num", sort: (r) => r.yearToDate, cell: (r) => hoursCell(r.yearToDate) },
 ];
 
@@ -89,6 +94,14 @@ function detailCols(addPerson: (name: string) => void): Col<DetailRow>[] {
     { label: "Giờ duyệt", sort: (r) => r.start, cell: (r) => `${r.start}–${r.end}` },
     { label: "Có mặt", sort: (r) => r.presentFrom, cell: (r) => (r.presentFrom ? `${r.presentFrom}–${r.presentTo}` : <span className="muted">—</span>) },
     hours("Giờ được tính", (r: DetailRow) => r.minutes),
+    {
+      label: "Không chấm công", tip: "OT đánh dấu không chấm công: phần chưa có chấm công chỉ được tính khi người quản lý duyệt",
+      sort: (r) => (r.noClock && r.unclocked.length ? (r.unclockedPaid ? 2 : 1) : 0),
+      cell: (r) => {
+        if (!r.noClock || r.unclocked.length === 0) return <span className="muted">—</span>;
+        return r.unclockedAll ? <ApproveBox row={r} /> : <span className={`chip ${r.unclockedPaid ? "ok" : "wait"}`}>{r.unclockedPaid ? "Đã duyệt phần thêm" : "Có phần chờ duyệt"}</span>;
+      },
+    },
     { label: "Loại ngày", cell: (r) => (r.types.length ? <span className="chips">{r.types.map((t) => <span key={t} className={`chip ${t === "holiday" ? "bad" : t === "rest" ? "wait" : "neutral"}`}>{TYPE_NAME[t]}</span>)}</span> : <span className="muted">—</span>) },
     hours("Vượt ngày", (r: DetailRow) => r.dayExcess, "Giờ vượt mốc OT trong ngày"),
     hours("Vượt tháng", (r: DetailRow) => r.monthExcess, "Giờ vượt mốc OT trong tháng"),
@@ -233,7 +246,7 @@ export function Calculation({ tab, initial }: { tab: "tinh-ot" | "tinh-ot-chi-ti
           {tab === "tinh-ot" && <Table id="tinh-ot" label="Tổng hợp theo người" cols={summaryCols} rows={report.summary} rowKey={(r) => String(r.employeeId)} text={(r) => `${r.code} ${r.name} ${r.deptName}`} filters={sumFilters} chooser pin={3} toolbar={exportButton(report.month)} onRowClick={setPerson} rowClass={(r) => (summaryFlag(r, monthCap) ? `flag-${summaryFlag(r, monthCap)}` : "")} legend={flagLegend} />}
           {tab === "tinh-ot-phong" && <DepartmentOt rows={report.summary} />}
           {tab === "tinh-ot-chi-tiet" && (
-            <Table id="tinh-ot-chi-tiet" label="Chi tiết từng lần OT" cols={cols} rows={details} rowKey={(r) => String(r.index)} text={(r) => (r.employeeId ? `${r.code} ${r.name} ${r.deptName}` : r.name)} filters={filters} chooser hidden={["Phòng"]} pin={3} toolbar={exportButton(report.month)} onRowClick={setViewing} rowClass={(r) => (detailFlag(r) ? `flag-${detailFlag(r)}` : "")} legend={flagLegend} />
+            <Table id="tinh-ot-chi-tiet" label="Chi tiết từng lần OT" cols={cols} rows={details} rowKey={(r) => String(r.index)} text={(r) => (r.employeeId ? `${r.code} ${r.name} ${r.deptName}` : r.name)} filters={filters} chooser hidden={["Phòng"]} pin={3} toolbar={exportButton(report.month)} onRowClick={setViewing} rowClass={(r) => [detailFlag(r) ? `flag-${detailFlag(r)}` : "", r.unclockedPaid ? "approved" : ""].filter(Boolean).join(" ")} under={(r) => (r.noClock && r.unclocked.length > 0 && !r.unclockedAll ? <UnclockedRow row={r} /> : null)} legend={flagLegend} />
           )}
         </section>
       )}

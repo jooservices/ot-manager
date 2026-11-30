@@ -12,7 +12,10 @@ type Registration struct {
 	Start    Minute
 	End      Minute
 	Approved bool
-	NoClock  bool // overtime without clocking: the registered hours are paid as they are, whatever the attendance says
+	// NoClock marks overtime that was worked without clocking: the part of the registration with no attendance is
+	// not paid until it is approved (NoClockApproved), and is only reported meanwhile.
+	NoClock         bool
+	NoClockApproved bool
 }
 
 // Attendance is the time a worker was present. It is matched to a registration by worker and by the day of its start.
@@ -75,6 +78,14 @@ type RegResult struct {
 	Money          int64
 	TaxMoney       int64
 	Segments       []Segment
+	// Unclocked is the part of a registration marked NoClock that has no attendance. UnclockedPaid says whether it
+	// is approved, that is inside the figures above; the Unclocked figures below are what it adds either way.
+	Unclocked         []Window
+	UnclockedPaid     bool
+	UnclockedMinutes  int
+	UnclockedTaxable  int
+	UnclockedMoney    int64
+	UnclockedTaxMoney int64
 }
 
 // Result holds one RegResult per input registration, in the same order.
@@ -93,17 +104,66 @@ type paidWindow struct {
 // Calculate pays every approved registration for the time the worker was present inside the approved window.
 // Hours over the day, month or year cap, counted in time order per worker, are taxable.
 // A registration belongs to the month of its start; the caps use the month and year of each minute.
+// The part of a NoClock registration without attendance is paid only when NoClockApproved; what it adds to the
+// figures of its worker is reported in the Unclocked figures either way.
 func Calculate(in Input) Result {
+	res := calculate(in).Registrations
+	for i, r := range in.Registrations {
+		if r.NoClock && len(res[i].Unclocked) > 0 {
+			res[i].addUnclockedEffect(in, i, res[i])
+		}
+	}
+	return Result{Registrations: res}
+}
+
+// addUnclockedEffect works out what the unclocked part of registration i adds to the figures of its worker: the
+// difference between the worker's figures with it approved and without it.
+func (r *RegResult) addUnclockedEffect(in Input, i int, current RegResult) {
+	other := calculateWorker(in, i, !in.Registrations[i].NoClockApproved)
+	with, without := other, current
+	if in.Registrations[i].NoClockApproved {
+		with, without = current, other
+	}
+	r.UnclockedMinutes = with.Minutes - without.Minutes
+	r.UnclockedTaxable = with.Taxable - without.Taxable
+	r.UnclockedMoney = with.Money - without.Money
+	r.UnclockedTaxMoney = with.TaxMoney - without.TaxMoney
+}
+
+// calculateWorker runs the calculation for the worker of registration i alone, with that registration's
+// approval set as asked, and returns the result of registration i.
+func calculateWorker(in Input, i int, approved bool) RegResult {
+	only := Input{Rules: in.Rules, Calendar: in.Calendar, Attendance: in.Attendance}
+	for _, w := range in.Workers {
+		if w.ID == in.Registrations[i].WorkerID {
+			only.Workers = append(only.Workers, w)
+		}
+	}
+	at := 0
+	for j, r := range in.Registrations {
+		if r.WorkerID != in.Registrations[i].WorkerID {
+			continue
+		}
+		if j == i {
+			r.NoClockApproved = approved
+			at = len(only.Registrations)
+		}
+		only.Registrations = append(only.Registrations, r)
+	}
+	return calculate(only).Registrations[at]
+}
+
+func calculate(in Input) Result {
 	workers := indexWorkers(in.Workers)
 	att := indexAttendance(in.Attendance)
 	res := make([]RegResult, len(in.Registrations))
 	perWorker := map[int][]paidWindow{}
 	for i, r := range in.Registrations {
 		_, known := workers[r.WorkerID]
-		win, status := paidWindowOf(r, known, att)
-		res[i] = RegResult{RegistrationID: r.ID, WorkerID: r.WorkerID, Month: r.Start.MonthKey(), Status: status, Paid: win}
-		if status == Paid {
-			perWorker[r.WorkerID] = append(perWorker[r.WorkerID], paidWindow{reg: i, Window: win})
+		wins, unclocked, status := paidWindowsOf(r, known, att)
+		res[i] = RegResult{RegistrationID: r.ID, WorkerID: r.WorkerID, Month: r.Start.MonthKey(), Status: status, Paid: hull(wins), Unclocked: unclocked, UnclockedPaid: r.NoClockApproved && len(unclocked) > 0}
+		for _, w := range wins {
+			perWorker[r.WorkerID] = append(perWorker[r.WorkerID], paidWindow{reg: i, Window: w})
 		}
 	}
 	for id, wins := range perWorker {
@@ -113,6 +173,19 @@ func Calculate(in Input) Result {
 		finalize(&res[i])
 	}
 	return Result{Registrations: res}
+}
+
+// hull is the window from the first start to the last end of the windows; empty when there are none.
+func hull(ws []Window) Window {
+	var out Window
+	for k, w := range ws {
+		if k == 0 {
+			out = w
+			continue
+		}
+		out = Window{min(out.Start, w.Start), max(out.End, w.End)}
+	}
+	return out
 }
 
 func indexWorkers(ws []Worker) map[int]Worker {
@@ -138,16 +211,30 @@ func indexAttendance(as []Attendance) map[attKey]Window {
 	return m
 }
 
-func paidWindowOf(r Registration, known bool, att map[attKey]Window) (Window, Status) {
+// paidWindowsOf returns the windows to pay for a registration, the part of a NoClock registration that has no
+// attendance, and why nothing is paid when that is so.
+func paidWindowsOf(r Registration, known bool, att map[attKey]Window) (paid, unclocked []Window, status Status) {
 	if !known {
-		return Window{}, UnknownWorker
+		return nil, nil, UnknownWorker
 	}
 	if !r.Approved {
-		return Window{}, NotApproved
+		return nil, nil, NotApproved
+	}
+	clocked, status := clockedWindow(r, att)
+	if status == Paid {
+		paid = []Window{clocked}
 	}
 	if r.NoClock {
-		return Window{r.Start, r.End}, Paid
+		unclocked = withoutWindow(Window{r.Start, r.End}, clocked)
+		if r.NoClockApproved && len(unclocked) > 0 {
+			paid, status = append(paid, unclocked...), Paid
+		}
 	}
+	return paid, unclocked, status
+}
+
+// clockedWindow is the part of a registration the worker was present for.
+func clockedWindow(r Registration, att map[attKey]Window) (Window, Status) {
 	p, ok := att[attKey{r.WorkerID, r.Start.Day()}]
 	if !ok {
 		return Window{}, NoAttendance
@@ -157,6 +244,21 @@ func paidWindowOf(r Registration, known bool, att map[attKey]Window) (Window, St
 		return Window{}, NoOverlap
 	}
 	return w, Paid
+}
+
+// withoutWindow is whole minus the part inside it: nothing, the head, the tail, or both, in time order.
+func withoutWindow(whole, inside Window) []Window {
+	if inside.Minutes() == 0 {
+		return []Window{whole}
+	}
+	var out []Window
+	if head := (Window{whole.Start, inside.Start}); head.Minutes() > 0 {
+		out = append(out, head)
+	}
+	if tail := (Window{inside.End, whole.End}); tail.Minutes() > 0 {
+		out = append(out, tail)
+	}
+	return out
 }
 
 type minuteRef struct {

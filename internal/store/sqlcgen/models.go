@@ -73,12 +73,25 @@ type ImportHash struct {
 	BatchID int64
 }
 
+type OtApproval struct {
+	RowID int64
+	Span  string
+	At    string
+}
+
 type OtRow struct {
 	ID       int64
 	Month    int64
 	Data     string
 	Conflict string
 	BatchID  int64
+}
+
+type QuizQuestion struct {
+	ID      int64
+	Text    string
+	Options string
+	Answer  string
 }
 
 type Setting struct {

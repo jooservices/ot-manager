@@ -31,6 +31,7 @@ type registration struct {
 	person   *person // nil when the name matches nobody
 	day      int64   // days since 1970-01-01
 	window   overtime.Window
+	rowID    int64 // the row of the OT file
 	approved bool
 	noClock  bool // overtime that is not clocked: the registered hours are paid
 	late     bool
@@ -56,7 +57,9 @@ type prepared struct {
 	records  []record
 	presence map[presenceKey]overtime.Window
 	byWorker map[int][]int // registration indexes of each worker
+	stale    map[int]bool  // registrations whose approval no longer matches the part without attendance
 	calendar overtime.Calendar
+	data     dataset // what was read, kept for the months and the findings
 	firstDay float64 // earliest date serial of the loaded data, 0 when there is none
 }
 
@@ -176,7 +179,7 @@ func prepare(d dataset) (*prepared, error) {
 		return nil, err
 	}
 	list, byName, byCode := buildPeople(d)
-	p := &prepared{people: list, calendar: cal, presence: map[presenceKey]overtime.Window{}, byWorker: map[int][]int{}}
+	p := &prepared{people: list, calendar: cal, stale: map[int]bool{}, presence: map[presenceKey]overtime.Window{}, byWorker: map[int][]int{}}
 	p.input.Rules, p.input.Calendar = d.rules.Engine(), cal
 	for _, pe := range list {
 		p.input.Workers = append(p.input.Workers, pe.worker)
@@ -197,6 +200,7 @@ func (p *prepared) readRegistrations(rows []dataRow, byName map[string]*person) 
 			worker = r.person.worker.ID
 			p.byWorker[worker] = append(p.byWorker[worker], r.index)
 		}
+		r.rowID = row.ID
 		p.regs = append(p.regs, r)
 		p.input.Registrations = append(p.input.Registrations, overtime.Registration{
 			ID: r.index, WorkerID: worker, Start: r.window.Start, End: r.window.End, Approved: r.approved, NoClock: r.noClock,

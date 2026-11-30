@@ -14,6 +14,7 @@ import (
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/importer"
 	"github.com/jooservices/ot-manager/internal/maintenance"
+	"github.com/jooservices/ot-manager/internal/quiz"
 	"github.com/jooservices/ot-manager/internal/rules"
 	"github.com/jooservices/ot-manager/internal/store"
 )
@@ -46,6 +47,8 @@ type Config struct {
 	Rules       rules.Service
 	Importer    importer.Service
 	Calculation calculation.Service
+	Quiz        quiz.Service
+	Approver    Approver // approves and withdraws the overtime without clocking, with a log
 	Data        Data
 	Maintenance Maintenance
 	Backups     func() (dir string, files []backup.Info, err error) // the automatic backups kept next to the data
@@ -115,6 +118,9 @@ func (a *api) routes() map[string]route {
 		"GET /api/backup":                      a.backup,
 		"POST /api/restore":                    a.restore,
 		"POST /api/shutdown":                   a.shutdown,
+		"POST /api/approvals":                  a.approval,
+		"GET /api/quiz":                        a.nextQuiz,
+		"POST /api/quiz":                       a.answerQuiz,
 		"GET /api/update":                      a.checkUpdate,
 		"POST /api/update":                     a.installUpdate,
 	}

@@ -379,3 +379,16 @@ kbd { font: inherit; font-size: var(--fs-small); padding: 1px var(--sp2); border
   .dialog .cnote { margin: 0 0 4mm; font-size: 10pt; }
   .dialog .dlgact, .dialog .noprint { display: none; }
 }
+
+/* ---- overtime without clocking: the row of the part to approve, and the highlight of an approved one ---- */
+tr.subrow td { height: auto; padding: 0; background: var(--surface-2); }
+.unclocked { display: flex; align-items: center; gap: var(--sp3); flex-wrap: wrap; padding: var(--sp2) var(--sp4) var(--sp2) var(--sp5); }
+.unclocked.paid { background: color-mix(in srgb, var(--primary) 12%, var(--surface-2)); }
+.apbox { display: inline-flex; align-items: center; gap: var(--sp2); cursor: pointer; white-space: nowrap; }
+.apbox input { accent-color: var(--primary); width: 18px; height: 18px; margin: 0; }
+tbody tr.approved td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+tbody tr.approved td { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+
+/* ---- the question asked now and then ---- */
+.quizopts { display: grid; gap: var(--sp2); margin: var(--sp3) 0 0; }
+.quizopts .btn { justify-content: flex-start; text-align: left; white-space: normal; height: auto; min-height: var(--ctl-h); padding-block: var(--sp2); }

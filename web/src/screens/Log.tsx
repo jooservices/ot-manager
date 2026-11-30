@@ -10,10 +10,10 @@ import { useApp } from "../state/AppState";
 import type { LogEntry } from "../types";
 
 export const ACTIONS: Record<string, string> = {
-  create: "Thêm", update: "Sửa", delete: "Xóa", import: "Nhập file", seed: "Nạp mẫu", reset: "Đặt lại", backup: "Sao lưu", restore: "Khôi phục",
+  create: "Thêm", update: "Sửa", delete: "Xóa", import: "Nhập file", seed: "Nạp mẫu", reset: "Đặt lại", backup: "Sao lưu", restore: "Khôi phục", approve: "Duyệt", withdraw: "Bỏ duyệt",
 };
 export const ENTITIES: Record<string, string> = {
-  employee: "Nhân sự", department: "Phòng ban", holiday: "Ngày lễ", rules: "Quy tắc OT", ot: "Duyệt OT", bcc: "Chấm công", data: "Dữ liệu",
+  employee: "Nhân sự", department: "Phòng ban", holiday: "Ngày lễ", rules: "Quy tắc OT", ot: "Duyệt OT", bcc: "Chấm công", data: "Dữ liệu", approval: "OT không chấm công",
 };
 const CHIP: Record<string, string> = { create: "ok", update: "wait", delete: "bad" };
 

@@ -56,6 +56,10 @@ type SummaryRow struct {
 	Money       int64  `json:"money"`
 	TaxMoney    int64  `json:"taxMoney"`
 	YearToDate  int    `json:"yearToDate"`
+	// PendingMinutes and PendingMoney are what the unapproved overtime without clocking of the month would add; they
+	// are not in the figures above.
+	PendingMinutes int   `json:"pendingMinutes"`
+	PendingMoney   int64 `json:"pendingMoney"`
 }
 
 // DetailRow is one registration and how it was paid.
@@ -84,6 +88,26 @@ type DetailRow struct {
 	Late        bool         `json:"late"`
 	Extra       int          `json:"extra"` // minutes present after the approved end that were not paid
 	Segments    []SegmentRow `json:"segments"`
+	// RowID is the row of the OT file the registration comes from, which an approval is recorded against.
+	RowID int64 `json:"rowId"`
+	// NoClock marks overtime worked without clocking. Unclocked is the part with no attendance: it is paid only
+	// once approved (UnclockedPaid) and is in Minutes and Money only then. The Unclocked figures are what it adds
+	// either way. UnclockedStale says it was approved before but the part is different now.
+	NoClock           bool            `json:"noClock"`
+	Unclocked         []UnclockedPart `json:"unclocked"`
+	UnclockedAll      bool            `json:"unclockedAll"` // no part of the registration has attendance
+	UnclockedPaid     bool            `json:"unclockedPaid"`
+	UnclockedStale    bool            `json:"unclockedStale"`
+	UnclockedMinutes  int             `json:"unclockedMinutes"`
+	UnclockedMoney    int64           `json:"unclockedMoney"`
+	UnclockedTaxMoney int64           `json:"unclockedTaxMoney"`
+}
+
+// UnclockedPart is a stretch of a registration with no attendance.
+type UnclockedPart struct {
+	Start   string `json:"start"`
+	End     string `json:"end"`
+	Minutes int    `json:"minutes"`
 }
 
 // SegmentRow is the overtime of one registration on one calendar day in one band of the day.

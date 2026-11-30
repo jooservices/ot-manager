@@ -1,4 +1,4 @@
-import type { Cell, FileData, LogEntry, Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Settings, UpdateInfo } from "../types";
+import type { Cell, FileData, LogEntry, Bootstrap, DataState, SeedPart, Department, DepartmentView, Employee, FileKind, Holiday, ImportResult, Report, Settings, UpdateInfo, QuizQuestion } from "../types";
 
 /** An error the server explained in words for the user. */
 export class ApiError extends Error {
@@ -75,6 +75,10 @@ export const api = {
   state: () => json<DataState>("GET", "/api/state"),
   restore: (data: ArrayBuffer) => send("POST", "/api/restore", data, "application/octet-stream").then(() => undefined),
   shutdown: () => json<void>("POST", "/api/shutdown"),
+  /** A question to ask, other than the one with id `not`; null when none is kept. */
+  quiz: (not: number) => json<QuizQuestion | undefined>("GET", `/api/quiz?not=${not}`).then((q) => q ?? null),
+  answer: (id: number, choice: string) => json<{ correct: boolean }>("POST", "/api/quiz", { id, choice }),
+  approve: (rowId: number, approved: boolean) => json<void>("POST", "/api/approvals", { rowId, approved }),
   checkUpdate: () => json<UpdateInfo>("GET", "/api/update"),
   installUpdate: () => json<UpdateInfo>("POST", "/api/update"),
   health: () => json<{ status: string; version: string }>("GET", "/api/health"),

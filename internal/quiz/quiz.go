@@ -1,0 +1,83 @@
+// Package quiz asks the questions the person must answer now and then to go on using the application. The right
+// answers stay on the server: a question is sent with its choices only, in an order drawn each time, and an
+// answer is checked here.
+package quiz
+
+import (
+	"context"
+	"math/rand/v2"
+
+	"github.com/jooservices/ot-manager/internal/store"
+)
+
+// Source is where the questions are kept.
+type Source interface {
+	QuizQuestions(ctx context.Context) ([]store.Quiz, error)
+}
+
+// Random draws numbers; tests replace it to get a known order.
+type Random interface {
+	IntN(n int) int
+	Perm(n int) []int
+}
+
+type system struct{}
+
+func (system) IntN(n int) int   { return rand.IntN(n) }
+func (system) Perm(n int) []int { return rand.Perm(n) }
+
+// Question is what the person sees: the text and the choices, without the right one.
+type Question struct {
+	ID      int64    `json:"id"`
+	Text    string   `json:"text"`
+	Options []string `json:"options"`
+}
+
+// Service draws questions and checks answers.
+type Service struct {
+	src Source
+	rnd Random
+}
+
+// New returns a Service over a source of questions.
+func New(src Source) Service { return Service{src: src, rnd: system{}} }
+
+// WithRandom returns the service drawing with rnd.
+func (s Service) WithRandom(rnd Random) Service { s.rnd = rnd; return s }
+
+// Next draws a question other than the one with id not, when there is another; ok is false when there is none.
+func (s Service) Next(ctx context.Context, not int64) (Question, bool, error) {
+	all, err := s.src.QuizQuestions(ctx)
+	if err != nil || len(all) == 0 {
+		return Question{}, false, err
+	}
+	pool := make([]store.Quiz, 0, len(all))
+	for _, q := range all {
+		if q.ID != not {
+			pool = append(pool, q)
+		}
+	}
+	if len(pool) == 0 {
+		pool = all
+	}
+	q := pool[s.rnd.IntN(len(pool))]
+	out := Question{ID: q.ID, Text: q.Text, Options: make([]string, len(q.Options))}
+	for i, at := range s.rnd.Perm(len(q.Options)) {
+		out.Options[i] = q.Options[at]
+	}
+	return out, true, nil
+}
+
+// Check says whether choice is the right answer of question id; an unknown question is never right.
+func (s Service) Check(ctx context.Context, id int64, choice string) (bool, error) {
+	all, err := s.src.QuizQuestions(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, q := range all {
+		if q.ID == id {
+			return q.Answer == choice, nil
+		}
+	}
+	return false, nil
+}

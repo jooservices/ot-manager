@@ -17,7 +17,9 @@ import (
 	"github.com/jooservices/ot-manager/internal/calculation"
 	"github.com/jooservices/ot-manager/internal/directory"
 	"github.com/jooservices/ot-manager/internal/importer"
+	"github.com/jooservices/ot-manager/internal/journal"
 	"github.com/jooservices/ot-manager/internal/maintenance"
+	"github.com/jooservices/ot-manager/internal/quiz"
 	"github.com/jooservices/ot-manager/internal/rules"
 	"github.com/jooservices/ot-manager/internal/sample"
 	"github.com/jooservices/ot-manager/internal/store"
@@ -33,6 +35,7 @@ type faulty struct {
 	*store.Store
 	fail  map[string]int
 	calls map[string]int
+	empty map[string]bool // the named list is read as having nothing in it
 }
 
 func (f faulty) err(name string) error {
@@ -106,6 +109,16 @@ func (f faulty) MonthsOf(c context.Context, k store.Kind) ([]int, error) {
 	return f.Store.MonthsOf(c, k)
 }
 
+func (f faulty) QuizQuestions(c context.Context) ([]store.Quiz, error) {
+	if err := f.err("quiz"); err != nil {
+		return nil, err
+	}
+	if f.empty["quiz"] {
+		return nil, nil
+	}
+	return f.Store.QuizQuestions(c)
+}
+
 func (f faulty) Rows(c context.Context, k store.Kind, m int) ([]store.Row, error) {
 	if err := f.err("rows"); err != nil {
 		return nil, err
@@ -122,6 +135,7 @@ type env struct {
 	stopped   atomic.Bool
 	restarted atomic.Bool
 	updater   *fakeUpdater
+	appr      *approverFake
 	logs      []string
 	// what the automatic backups report
 	backupDir string
@@ -133,7 +147,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	st := testkit.Must(store.Open(ctx, ":memory:")).At(t)
 	t.Cleanup(func() { _ = st.Close() })
-	e := &env{t: t, st: st, updater: &fakeUpdater{}, f: faulty{Store: st, fail: map[string]int{}, calls: map[string]int{}}}
+	e := &env{t: t, st: st, updater: &fakeUpdater{}, appr: &approverFake{Store: journal.New(st)}, f: faulty{Store: st, fail: map[string]int{}, calls: map[string]int{}, empty: map[string]bool{}}}
 	e.h = New(Config{
 		Departments: directory.NewDepartments(e.f), Employees: directory.NewEmployees(e.f), Holidays: directory.NewHolidays(e.f),
 		Rules: rules.New(e.f), Importer: importer.New(e.f), Calculation: calculation.New(e.f, rules.New(e.f)), Data: e.f,
@@ -143,6 +157,8 @@ func newEnv(t *testing.T) *env {
 		Backups:  func() (string, []backup.Info, error) { return e.backupDir, e.backups, e.backupErr },
 		Shutdown: func() { e.stopped.Store(true) },
 		Updater:  e.updater,
+		Approver: e.appr,
+		Quiz:     quiz.New(e.f),
 		Restart:  func() { e.restarted.Store(true) },
 		Web:      fstest.MapFS{"index.html": {Data: []byte("<html>ok</html>")}},
 		Version:  "test",

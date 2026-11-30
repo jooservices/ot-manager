@@ -64,7 +64,7 @@ The version in use is shown at the top of every screen, next to the theme button
 - A day is ordinary, a rest day (by department) or a holiday; a holiday wins over a rest day.
 - Coefficients (defaults): ordinary 1.5 (6h-22h), 2.1 (22h-24h after daytime overtime that day), 2 (22h-24h without it, and 0h-6h); rest day 2 / 2.7; holiday 3 / 3.9.
 - Overtime over the daily cap (ordinary day: 4.75h, or the department's own cap, for example 4h for Bảo trì, set on the "Phòng ban" screen; rest day and holiday: 12h), the monthly cap (40h) or the yearly cap (200h), counted in time order, is taxable. One hour is taxed once, and an hour registered twice is paid once.
-- An overtime marked "OT không chấm công" (optional column of the OT file) is paid for its registered hours without attendance.
+- An overtime marked "OT không chấm công" (optional column of the OT file) is not paid by itself: the part of it with no attendance waits for a manager's approval on the "Tính OT" screen. Approved, it joins the paid hours (caps and tax are worked out again in time order); until then it is only shown and is not in the Excel export. Every approval is logged.
 - Money is rounded to the whole unit per registration, calendar day and band. A registration belongs to the month it starts in.
 
 ## Development

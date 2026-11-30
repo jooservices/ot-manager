@@ -21,22 +21,33 @@ func New(src Source, rs Rules) Service { return Service{src: src, rules: rs} }
 // Report calculates every registration of the loaded files and returns the figures of month (year*100+month).
 // Month 0 means the latest month that has data. The running yearly total counts every loaded month of the year.
 func (s Service) Report(ctx context.Context, month int) (Report, error) {
-	d, err := load(ctx, s.src, s.rules)
+	p, res, ok, err := s.run(ctx)
 	if err != nil {
 		return Report{}, err
 	}
-	if len(d.ot) == 0 {
-		return emptyReport(), nil // without registrations there is nothing to pay; attendance alone pays nothing
+	if !ok {
+		return emptyReport(), nil
 	}
-	p, err := prepare(d)
-	if err != nil {
-		return Report{}, err
-	}
-	months := monthsOf(d)
+	months := monthsOf(p.data)
 	if month == 0 && len(months) > 0 {
 		month = months[len(months)-1]
 	}
-	return assemble(p, overtime.Calculate(p.input), month, months), nil
+	return assemble(p, res, month, months), nil
+}
+
+// run reads everything, prepares it and calculates, with the approved parts without attendance paid. It says
+// false when there is nothing to pay, because no registration is loaded.
+func (s Service) run(ctx context.Context) (*prepared, overtime.Result, bool, error) {
+	d, err := load(ctx, s.src, s.rules)
+	if err != nil || len(d.ot) == 0 {
+		return nil, overtime.Result{}, false, err
+	}
+	p, err := prepare(d)
+	if err != nil {
+		return nil, overtime.Result{}, false, err
+	}
+	p.data = d
+	return p, p.applyApprovals(d.approved, overtime.Calculate(p.input)), true, nil
 }
 
 // emptyReport is the report when there is nothing to calculate.
@@ -62,6 +73,24 @@ func monthsOf(d dataset) []int {
 type tally struct {
 	count, minutes, dayExcess, monthExcess, yearExcess, taxable int
 	money, taxMoney                                             int64
+	pendingMinutes                                              int
+	pendingMoney                                                int64
+}
+
+// pendingOf is the tally of the worker of r, made when it is not there yet.
+func pendingOf(tallies map[int]*tally, r overtime.RegResult) *tally {
+	t := tallies[r.WorkerID]
+	if t == nil {
+		t = &tally{}
+		tallies[r.WorkerID] = t
+	}
+	return t
+}
+
+// add counts what an unapproved part without attendance would add.
+func (t *tally) add(r overtime.RegResult) {
+	t.pendingMinutes += r.UnclockedMinutes
+	t.pendingMoney += r.UnclockedMoney
 }
 
 func assemble(p *prepared, res overtime.Result, month int, months []int) Report {
@@ -85,6 +114,9 @@ func assemble(p *prepared, res overtime.Result, month int, months []int) Report 
 
 // addTally adds a paid registration to the person's month and yearly figures.
 func addTally(tallies map[int]*tally, year map[int]int, r overtime.RegResult, month int) {
+	if r.Month == month && len(r.Unclocked) > 0 && !r.UnclockedPaid {
+		pendingOf(tallies, r).add(r)
+	}
 	if r.Minutes == 0 {
 		return
 	}
@@ -120,6 +152,7 @@ func (p *prepared) summary(tallies map[int]*tally, year map[int]int) []SummaryRo
 			EmployeeID: pe.emp.ID, Code: pe.emp.Code, Name: pe.emp.Name, DeptID: pe.dept.ID, DeptName: pe.dept.Name,
 			Hourly: int64(pe.worker.Rate + 0.5), Count: t.count, Minutes: t.minutes, DayExcess: t.dayExcess, MonthExcess: t.monthExcess,
 			YearExcess: t.yearExcess, Taxable: t.taxable, Money: t.money, TaxMoney: t.taxMoney, YearToDate: year[pe.worker.ID],
+			PendingMinutes: t.pendingMinutes, PendingMoney: t.pendingMoney,
 		})
 	}
 	return rows
@@ -189,7 +222,10 @@ func (p *prepared) detail(r registration, res overtime.RegResult) DetailRow {
 		DayExcess: res.DayExcess, MonthExcess: res.MonthExcess, YearExcess: res.YearExcess, Taxable: res.Taxable,
 		Money: res.Money, TaxMoney: res.TaxMoney, Status: statusText[res.Status], Late: r.late,
 		Types: []string{}, Segments: segmentsOf(res.Segments),
+		RowID: r.rowID, NoClock: r.noClock, Unclocked: unclockedParts(res.Unclocked), UnclockedPaid: res.UnclockedPaid,
+		UnclockedStale: p.stale[r.index], UnclockedMinutes: res.UnclockedMinutes, UnclockedMoney: res.UnclockedMoney, UnclockedTaxMoney: res.UnclockedTaxMoney,
 	}
+	row.UnclockedAll = unclockedMinutes(res.Unclocked) > 0 && unclockedMinutes(res.Unclocked) == r.window.Minutes()
 	row.Types = typesOf(res.Segments)
 	if r.person != nil {
 		row.EmployeeID, row.Code, row.DeptName = r.person.emp.ID, r.person.emp.Code, r.person.dept.Name
@@ -211,8 +247,30 @@ func (p *prepared) addPresence(row *DetailRow, r registration, res overtime.RegR
 	}
 }
 
+func unclockedMinutes(ws []overtime.Window) int {
+	total := 0
+	for _, w := range ws {
+		total += w.Minutes()
+	}
+	return total
+}
+
+func unclockedParts(ws []overtime.Window) []UnclockedPart {
+	out := make([]UnclockedPart, len(ws))
+	for i, w := range ws {
+		out[i] = UnclockedPart{Start: clock(w.Start), End: clock(w.End), Minutes: w.Minutes()}
+	}
+	return out
+}
+
 func noteOf(row DetailRow, r registration) string {
 	switch {
+	case len(row.Unclocked) > 0 && !row.UnclockedPaid && row.UnclockedStale:
+		return "Đã duyệt trước đây nhưng giờ đã đổi: cần duyệt lại"
+	case len(row.Unclocked) > 0 && !row.UnclockedPaid:
+		return "OT không chấm công: chờ duyệt"
+	case len(row.Unclocked) > 0:
+		return "Gồm phần không chấm công đã duyệt"
 	case row.Status != "":
 		return row.Status
 	case row.Minutes < r.window.Minutes():
